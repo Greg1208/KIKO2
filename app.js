@@ -373,9 +373,10 @@ async function chatStream(messages, o, onProg) {
   }
   throw last || { code: "unknown" };
 }
+function errDetail(e) { const m = (e && e.msg) || ""; const r = m.match(/"(?:reason|status)"\s*:\s*"([A-Z_]+)"/); return " [" + (e && e.code) + (r ? " " + r[1] : "") + "]"; }
 function errText(e) {
   const c = e && e.code;
-  if (c === "nokey" || c === 401) return "La clé est absente ou refusée. Ouvre Réglages pour la vérifier.";
+  if (c === "nokey" || c === 401) return "La clé est absente ou refusée" + errDetail(e) + ". Ouvre Réglages et touche « Tester ma clé ».";
   if (c === 429) return "Quota gratuit atteint pour le moment. Réessaie dans quelques minutes ou demain.";
   if (c === "net") return "Pas de connexion. Vérifie le réseau.";
   if (c === "mic") return "Le micro est refusé. Autorise-le dans les réglages du navigateur, ou utilise « Écrire ».";
@@ -846,6 +847,14 @@ function initEvents() {
   $("#st-test").addEventListener("click", () => { unlockAudio(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); speak("Hi! I'm Kiko, your English coach. Let's talk!"); });
   $("#st-save").addEventListener("click", () => { DB.settings.key = $("#st-key").value.trim(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); DB.settings.hands = $("#st-hands").checked; DB.settings.sound = $("#st-sound").checked; save(); toast("Réglages enregistrés."); openSettings.back(); });
   $("#st-back").addEventListener("click", () => openSettings.back());
+  $("#st-test").addEventListener("click", async () => {
+    const k = $("#st-key").value.trim(); if (k) { DB.settings.key = k; save(); }
+    const out = $("#st-testout"); out.hidden = false; out.textContent = "Test en cours…";
+    try {
+      if (provider() === "gem") { let lastE = null; for (const m of DB.settings.gmodels) { try { const r = await gem(m, "generateContent", { contents: [{ role: "user", parts: [{ text: "Say OK" }] }] }); const j = await r.json(); out.textContent = "OK avec " + m + " : " + (gemText(j) || "réponse vide").slice(0, 40); return; } catch (e) { if (e.code === "net") throw e; lastE = e; out.textContent = "Modèle " + m + " : code " + e.code + " " + (e.msg || "").replace(/\s+/g, " ").slice(0, 220); await sleep(0); } } throw lastE; }
+      else { const r = await groq("/models", { method: "GET" }); out.textContent = "OK : clé Groq acceptée (" + r.status + ")"; }
+    } catch (e) { out.textContent = (e.code === "net" ? "Pas de connexion ou accès refusé par le navigateur." : "Erreur " + e.code + " " + (e.msg || "").replace(/\s+/g, " ").slice(0, 260)); }
+  });
   $("#st-invite").addEventListener("click", () => { const k = $("#st-key").value.trim() || DB.settings.key; if (!k) { toast("Aucune clé à partager."); return; } const t = $("#st-link"); t.value = location.origin + location.pathname + "#k=" + btoa(k); t.hidden = false; t.focus(); t.select(); });
   $("#st-reset").addEventListener("click", e => { const b = e.currentTarget; if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Confirmer l'effacement"; setTimeout(() => { b.dataset.arm = ""; b.textContent = "Effacer toutes les données de cet appareil"; }, 4000); return; } try { localStorage.removeItem(LSK); } catch (x) {} location.reload(); });
   /* séance */
