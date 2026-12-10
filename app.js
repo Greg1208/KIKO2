@@ -100,9 +100,9 @@ const BADGES = [
 
 /* ================= stockage ================= */
 const LSK = "kiko-v1";
-let DB = { profiles: [], active: null, family: {}, settings: { key: "", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"], gmodels: ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.6-flash"], voice: "", rate: 1, hands: true, sound: true } };
+let DB = { profiles: [], active: null, family: {}, settings: { key: "", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"], gmodels: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"], voice: "", rate: 1, hands: true, sound: true } };
 function load() {
-  try { const x = JSON.parse(localStorage.getItem(LSK) || "null"); if (x) { DB = Object.assign(DB, x); DB.settings = Object.assign({ key: "", models: DB.settings.models, gmodels: DB.settings.gmodels, voice: "", rate: 1, hands: true, sound: true }, x.settings || {}); } } catch (e) {}
+  try { const x = JSON.parse(localStorage.getItem(LSK) || "null"); if (x) { DB = Object.assign(DB, x); const gm = DB.settings.gmodels; DB.settings = Object.assign({ key: "", models: DB.settings.models, voice: "", rate: 1, hands: true, sound: true }, x.settings || {}); DB.settings.gmodels = gm; } } catch (e) {}
 }
 function save() { try { localStorage.setItem(LSK, JSON.stringify(DB)); } catch (e) {} }
 let P = null;
@@ -252,7 +252,7 @@ async function transcribeGem(rr, lang) {
   const data = await blobB64(blob);
   const prompt = "Transcribe this short audio exactly as spoken, in " + (lang === "fr" ? "French" : "English") + ". The speaker is a French learner of English: write exactly the words said, including grammar mistakes, and do not correct, translate or add anything. If there is no clear speech, return an empty text. Also rate from 0 to 100 how clear and easy to understand the pronunciation is. Return ONLY JSON: {\"text\":\"\",\"clarity\":0}";
   let last = null;
-  for (const m of DB.settings.gmodels) {
+  for (const m of modelOrder()) {
     try {
       const r = await gem(m, "generateContent", { contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }], generationConfig: { temperature: 0, maxOutputTokens: 300, responseMimeType: "application/json" } });
       const o = parseJSON(gemText(await r.json())); if (!o) { last = { code: "badjson" }; continue; }
@@ -314,8 +314,10 @@ async function groq(path, init) {
 }
 async function gem(model, method, body) {
   const key = DB.settings.key; if (!key) throw { code: "nokey" };
-  let r; try { r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":" + method + (/stream/i.test(method) ? "?alt=sse" : ""), { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }); }
-  catch (e) { throw { code: "net" }; }
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 9000); let r;
+  try { r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":" + method + (/stream/i.test(method) ? "?alt=sse" : ""), { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal: ac.signal }); }
+  catch (e) { throw e && e.name === "AbortError" ? { code: "timeout" } : { code: "net" }; }
+  finally { clearTimeout(tm); }
   if (!r.ok) { let m = ""; try { m = (await r.text()).slice(0, 300); } catch (e) {} throw { code: /API key not valid|API_KEY_INVALID/i.test(m) ? 401 : r.status, msg: m }; }
   return r;
 }
@@ -329,7 +331,7 @@ function toGemBody(messages, o, variant) {
 }
 function parseJSON(t) { if (!t) return null; const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; } }
 let goodModel = null;
-function modelOrder() { let list = (provider() === "gem" ? DB.settings.gmodels : DB.settings.models).slice(); if (goodModel && list.includes(goodModel)) list = [goodModel].concat(list.filter(m => m !== goodModel)); return list; }
+function modelOrder() { let list = (provider() === "gem" ? DB.settings.gmodels : DB.settings.models).slice(); if (goodModel && list.includes(goodModel)) list = [goodModel].concat(list.filter(m => m !== goodModel)); return provider() === "gem" ? list.concat(list) : list; }
 function llmFetch(m, messages, o, stream, variant) {
   if (provider() === "gem") return gem(m, stream ? "streamGenerateContent" : "generateContent", toGemBody(messages, o, variant));
   const body = { model: m, messages, temperature: o.temp == null ? 0.7 : o.temp, max_tokens: o.max || 900 };
@@ -378,6 +380,7 @@ function errText(e) {
   const c = e && e.code;
   if (c === "nokey" || c === 401) return "La clé est absente ou refusée" + errDetail(e) + ". Ouvre Réglages et touche « Tester ma clé ».";
   if (c === 429) return "Quota gratuit atteint pour le moment. Réessaie dans quelques minutes ou demain.";
+  if (c === 503 || c === 500 || c === "timeout") return "Google est très sollicité en ce moment. Réessaie dans quelques secondes.";
   if (c === "net") return "Pas de connexion. Vérifie le réseau.";
   if (c === "mic") return "Le micro est refusé. Autorise-le dans les réglages du navigateur, ou utilise « Écrire ».";
   if (c === "nomic") return "Aucun micro trouvé. Utilise « Écrire ».";
