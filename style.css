@@ -104,6 +104,6 @@ body.audio-only .mic{transform:scale(1.35)}
 
 body.no-subs .subs,body.no-subs .fr,body.no-subs .heard{display:none}
 
-body.live-mode #x-help,body.live-mode #x-type,body.live-mode #x-slow,body.live-mode #x-again,body.live-mode #x-audio,body.live-mode #x-fr-btn,body.live-mode #x-form,body.live-mode .fix,body.live-mode .goals{display:none!important}
+body.live-mode #x-help,body.live-mode #x-type,body.live-mode #x-slow,body.live-mode #x-again,body.live-mode #x-audio,body.live-mode #x-fr-btn,body.live-mode #x-form,body.live-mode .fix{display:none!important}
 .mic.muted{opacity:.45;filter:grayscale(1)}
 body.live-mode .dock{justify-content:center}

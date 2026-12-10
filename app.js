@@ -100,9 +100,9 @@ const BADGES = [
 
 /* ================= stockage ================= */
 const LSK = "kiko-v1";
-let DB = { profiles: [], active: null, family: {}, settings: { key: "", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"], gmodels: ["gemini-3-flash-preview", "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.7-flash"], voice: "", rate: 1, hands: true, sound: true, fast: true } };
+let DB = { profiles: [], active: null, family: {}, settings: { key: "", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"], gmodels: ["gemini-3-flash-preview", "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.7-flash"], voice: "", rate: 1, hands: true, sound: true, fast: true, live: true } };
 function load() {
-  try { const x = JSON.parse(localStorage.getItem(LSK) || "null"); if (x) { DB = Object.assign(DB, x); const gm = DB.settings.gmodels; DB.settings = Object.assign({ key: "", models: DB.settings.models, voice: "", rate: 1, hands: true, sound: true, fast: true }, x.settings || {}); DB.settings.gmodels = gm; } } catch (e) {}
+  try { const x = JSON.parse(localStorage.getItem(LSK) || "null"); if (x) { DB = Object.assign(DB, x); const gm = DB.settings.gmodels; DB.settings = Object.assign({ key: "", models: DB.settings.models, voice: "", rate: 1, hands: true, sound: true, fast: true, live: true }, x.settings || {}); DB.settings.gmodels = gm; } } catch (e) {}
 }
 function save() { try { localStorage.setItem(LSK, JSON.stringify(DB)); } catch (e) {} }
 let P = null;
@@ -654,6 +654,7 @@ async function loop() {
 const LIVE_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
 const LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-latest"];
 function liveSys() {
+  const sc = S.scene;
   const p = P, n = p.lv, rule = RULES[Math.floor(clamp(n, 1, 6.99)) - 1];
   const weak = Object.entries(p.weak || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join(", ") || "none known yet";
   const mem = (p.mem && p.mem.length ? "What you remember about the learner: " + p.mem.join("; ") + "." : "") + (p.last ? " Last session (" + p.last.d + "): " + p.last.sum : "");
@@ -662,13 +663,14 @@ Learner: ${p.name}, ${p.age} years old. Level ${lvName(n)} (${n.toFixed(1)} on a
 Style: react naturally and briefly ("Oh nice!", "Really?", "Haha, same here"), then say at most two short sentences and usually end with a simple question. Never lecture, never use lists or long explanations. Speak only English, at a pace and with words that fit the level. Level rules for your own speech: ${rule}
 Corrections: never break the flow. When the learner makes a mistake, first answer what they meant, using the correct form naturally in your own sentence. About every third turn, when a mistake really matters, add a very short tip like "Small tip: you can say, ..." and then continue the conversation. Do not correct tiny slips.
 If the learner is silent, hesitates or says they are stuck, help with an easier question or offer a few words to start. If they speak French, say it in English very simply and invite them to try.
+${sc.goals && sc.goals.length ? "Mode: role-play. You play " + sc.role + " Stay in character and keep it realistic, and keep correcting gently as described. Hidden mission goals (0-based): " + sc.goals.map((g, i) => i + ") " + g).join("; ") + ". Whenever the learner clearly achieves a goal, call the function goal_done with its index (call it once per goal). When all goals are done, say a short natural closing line and then call the function scene_over." : "Mode: free conversation. Topic: " + (S.topic || "whatever the learner likes") + ". Pick a topic from the learner's interests if none is set."}
 ${p.age < 18 ? "The learner is a minor: keep everything age-appropriate and never ask for personal data such as address, school name, phone number or full name." : "The learner is an adult: friendly and respectful tone."}`;
 }
 async function liveLoop(me) {
   const key = DB.settings.key;
   if (!key || provider() !== "gem") { toast("La conversation fluide demande une clé Gemini."); endSession(true); return; }
   document.body.classList.add("live-mode");
-  let ctx, stream, ws = null, proc = null, src = null, muted = false, nextT = 0, srcs = [], coachTx = "", userTx = "", closed = false;
+  let pendingEnd = false, ctx, stream, ws = null, proc = null, src = null, muted = false, nextT = 0, srcs = [], coachTx = "", userTx = "", closed = false;
   const status = on => { if (S !== me || !me.running) return; $("#x-status").textContent = muted ? "Micro coupé. Touche le micro pour reprendre." : on ? "Kiko parle. Tu peux l'interrompre." : "Parle naturellement, Kiko t'écoute."; };
   const setSpeaking = on => { if (S !== me || !me.running) return; setUI(on ? "speaking" : "listening"); status(on); };
   const flush = () => { srcs.forEach(s => { s.onended = null; try { s.stop(); } catch (e) {} }); srcs = []; nextT = 0; setSpeaking(false); };
@@ -683,7 +685,7 @@ async function liveLoop(me) {
     for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
     const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
     const t = Math.max(ctx.currentTime + 0.02, nextT); s.start(t); nextT = t + buf.duration; srcs.push(s);
-    s.onended = () => { srcs = srcs.filter(x => x !== s); if (!srcs.length) setSpeaking(false); };
+    s.onended = () => { srcs = srcs.filter(x => x !== s); if (!srcs.length) { setSpeaking(false); if (pendingEnd) setTimeout(() => { if (S === me && me.running) endSession(false); }, 1200); } };
     if (srcs.length === 1) setSpeaking(true);
   };
   const commit = () => {
@@ -697,6 +699,15 @@ async function liveLoop(me) {
   const onMsg = async e => {
     if (closed) return; let d = e.data; if (d instanceof Blob) d = await d.text(); let j; try { j = JSON.parse(d); } catch (x) { return; }
     if (j.goAway) { toast("La séance Live arrive à sa limite. Termine pour voir ton bilan."); return; }
+    if (j.toolCall && S === me && me.running) {
+      const fr = (j.toolCall.functionCalls || []).map(f => {
+        if (f.name === "goal_done") { const i = Number(f.args && f.args.index); if (Number.isInteger(i) && i >= 0 && i < me.scene.goals.length && !me.goalsDone.has(i)) { me.goalsDone.add(i); gainXP(20); SFX.ok(); showGoals(); } if (me.goalsDone.size >= me.scene.goals.length) pendingEnd = true; }
+        if (f.name === "scene_over") pendingEnd = true;
+        return { id: f.id, name: f.name, response: { result: "ok" } };
+      });
+      try { ws.send(JSON.stringify({ toolResponse: { functionResponses: fr } })); } catch (x) {}
+      if (pendingEnd) { me.sceneWon = true; if (!srcs.length) setTimeout(() => { if (S === me && me.running) endSession(false); }, 4000); }
+    }
     const sc = j.serverContent; if (!sc || S !== me || !me.running) return;
     if (sc.interrupted) { flush(); commit(); }
     if (sc.inputTranscription && sc.inputTranscription.text) { if (coachTx.trim() && userTx.trim()) commit(); userTx += sc.inputTranscription.text; $("#x-heard").textContent = "« " + userTx.trim() + " »"; }
@@ -704,11 +715,13 @@ async function liveLoop(me) {
     const parts = sc.modelTurn && sc.modelTurn.parts || []; parts.forEach(x => { if (x.inlineData && x.inlineData.data) play(x.inlineData.data); });
     if (sc.turnComplete) commit();
   };
-  const connect = (m, cfg) => new Promise((res, rej) => {
+  const hasGoals = me.scene.goals && me.scene.goals.length > 0;
+  const connect = (m, cfg, tools) => new Promise((res, rej) => {
     const w = new WebSocket(LIVE_WS + encodeURIComponent(key)); let ok = false;
     const t = setTimeout(() => { try { w.close(); } catch (e) {} rej({ code: "timeout" }); }, 5000);
     w.onopen = () => {
       const setup = { model: "models/" + m, generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } }, systemInstruction: { parts: [{ text: liveSys() }] }, inputAudioTranscription: {}, outputAudioTranscription: {} };
+      if (tools) setup.tools = [{ functionDeclarations: [{ name: "goal_done", description: "Mark a mission goal as achieved by the learner", parameters: { type: "OBJECT", properties: { index: { type: "INTEGER", description: "0-based index of the goal" } }, required: ["index"] } }, { name: "scene_over", description: "End the role-play when all goals are done" }] }];
       if (cfg) setup.realtimeInputConfig = { automaticActivityDetection: { endOfSpeechSensitivity: "END_SENSITIVITY_LOW", silenceDurationMs: 900 } };
       w.send(JSON.stringify({ setup }));
     };
@@ -717,7 +730,7 @@ async function liveLoop(me) {
   });
   let last = null;
   setUI("thinking"); $("#x-status").textContent = "Connexion à Kiko…";
-  for (const m of LIVE_MODELS) { for (const cfg of [true, false]) { if (ws || closed) break; try { ws = await connect(m, cfg); } catch (e) { last = e; } } if (ws) break; }
+  for (const m of LIVE_MODELS) { for (const [cfg, tl] of hasGoals ? [[true, true], [false, true], [false, false]] : [[true, false], [false, false]]) { if (ws || closed) break; try { ws = await connect(m, cfg, tl); } catch (e) { last = e; } } if (ws) break; }
   if (!ws) { me.liveStop(); toast(last && /quota|exceeded/i.test(last.msg || "") ? "Quota Live atteint pour le moment. Réessaie plus tard ou utilise « Parler avec Kiko »." : "La conversation fluide n'est pas disponible. Utilise « Parler avec Kiko »."); if (S === me) endSession(true); return; }
   ws.onclose = ev => { if (closed || S !== me || !me.running) return; me.liveStop(); toast("La connexion avec Kiko s'est interrompue."); endSession(me.turns < 2); };
   src = ctx.createMediaStreamSource(stream); proc = ctx.createScriptProcessor(2048, 1, 1); const sink = ctx.createGain(); sink.gain.value = 0;
@@ -728,8 +741,8 @@ async function liveLoop(me) {
     let bin = ""; for (let i = 0; i < out.length; i++) bin += String.fromCharCode(out[i]);
     ws.send(JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: "audio/pcm;rate=16000" } } }));
   };
-  setSpeaking(false);
-  ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: "(The session starts now. Greet " + P.name + " in one short sentence" + (P.last ? " and mention something from the last session" : "") + ", then ask one easy first question.)" }] }], turnComplete: true } }));
+  setSpeaking(false); showGoals();
+  ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: hasGoals || me.scene.game ? "(The scene starts now. " + (me.scene.game ? "Explain the game in one very short sentence and begin right away." : "Open the role-play in character with one short line that starts the situation naturally.") + ")" : "(The session starts now. Greet " + P.name + " in one short sentence" + (P.last ? " and mention something from the last session" : "") + ", then ask one easy first question.)" }] }], turnComplete: true } }));
 }
 
 function setAudio(on) {
@@ -746,7 +759,7 @@ async function startSession(sc, topic, opts) {
   clearInterval(startSession.iv); const me = S;
   startSession.iv = setInterval(() => { if (S !== me) return; const s = Math.floor((Date.now() - me.t0) / 1000); $("#x-time").textContent = Math.floor(s / 60) + ":" + pad(s % 60); }, 1000);
   if (opts.audio) setAudio(true);
-  if (opts.live) { me.live = true; await liveLoop(me); return; }
+  if (opts.live || (sc !== FREE && sc.kind !== "twister" && !opts.audio && DB.settings.live !== false && provider() === "gem")) { me.live = true; await liveLoop(me); return; }
   if (sc.kind === "twister") { document.body.classList.add("kind-twister"); setUI("thinking"); await twisterLoop(me); return; }
   setUI("thinking");
   try {
@@ -902,7 +915,7 @@ function openFamily() {
 }
 function openBadges() { const l = $("#b-list"); l.replaceChildren(); BADGES.forEach(b => { const on = !!(P.badges || {})[b.id], d = el("div", "badge" + (on ? "" : " off")); d.append(el("div", "medal", on ? "★" : "?"), el("b", "", b.name), el("span", "", b.desc)); l.append(d); }); go("s-badges", "form"); }
 function openSettings(back) {
-  $("#st-key").value = DB.settings.key; $("#st-rate").value = DB.settings.rate; $("#st-ratev").textContent = DB.settings.rate; $("#st-hands").checked = DB.settings.hands; $("#st-sound").checked = DB.settings.sound; $("#st-fast").checked = DB.settings.fast !== false;
+  $("#st-key").value = DB.settings.key; $("#st-rate").value = DB.settings.rate; $("#st-ratev").textContent = DB.settings.rate; $("#st-hands").checked = DB.settings.hands; $("#st-sound").checked = DB.settings.sound; $("#st-fast").checked = DB.settings.fast !== false; $("#st-live").checked = DB.settings.live !== false;
   const sel = $("#st-voice"); sel.replaceChildren(); sel.append(new Option("Automatique", "")); loadVoices(); voices.forEach(v => sel.append(new Option(v.name + " (" + v.lang + ")", v.name))); sel.value = DB.settings.voice;
   $("#st-link").hidden = true; openSettings.back = back || openHome; go("s-settings", "form");
 }
@@ -937,7 +950,7 @@ function initEvents() {
   $("#x-audio").addEventListener("click", () => { if (S && S.running) setAudio(!S.audio); });
   $("#st-rate").addEventListener("input", e => { $("#st-ratev").textContent = e.target.value; });
   $("#st-test").addEventListener("click", () => { unlockAudio(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); speak("Hi! I'm Kiko, your English coach. Let's talk!"); });
-  $("#st-save").addEventListener("click", () => { DB.settings.key = $("#st-key").value.trim(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); DB.settings.hands = $("#st-hands").checked; DB.settings.sound = $("#st-sound").checked; DB.settings.fast = $("#st-fast").checked; if (DB.settings.fast) { sttFail = false; } else sttNative = false; save(); toast("Réglages enregistrés."); openSettings.back(); });
+  $("#st-save").addEventListener("click", () => { DB.settings.key = $("#st-key").value.trim(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); DB.settings.hands = $("#st-hands").checked; DB.settings.sound = $("#st-sound").checked; DB.settings.fast = $("#st-fast").checked; DB.settings.live = $("#st-live").checked; if (DB.settings.fast) { sttFail = false; } else sttNative = false; save(); toast("Réglages enregistrés."); openSettings.back(); });
   $("#st-back").addEventListener("click", () => openSettings.back());
   $("#st-test").addEventListener("click", async () => {
     const k = $("#st-key").value.trim(); if (k) { DB.settings.key = k; save(); }
