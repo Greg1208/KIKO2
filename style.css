@@ -101,3 +101,5 @@ body.audio-only .mic{transform:scale(1.5);margin:1.2rem auto}
 body.kind-twister #x-help{visibility:hidden}
 body.audio-only .dock .side{visibility:hidden}
 body.audio-only .mic{transform:scale(1.35)}
+
+body.no-subs .subs,body.no-subs .fr,body.no-subs .heard{display:none}

@@ -251,11 +251,11 @@ async function transcribeGem(rr, lang) {
   try { blob = await toWav16k(rr.blob); mime = "audio/wav"; } catch (e) {}
   const data = await blobB64(blob);
   const prompt = "Transcribe this short audio exactly as spoken, in " + (lang === "fr" ? "French" : "English") + ". The speaker is a French learner of English: write exactly the words said, including grammar mistakes, and do not correct, translate or add anything. If there is no clear speech, return an empty text. Also rate from 0 to 100 how clear and easy to understand the pronunciation is. Return ONLY JSON: {\"text\":\"\",\"clarity\":0}";
-  let last = null;
+  let last = null; const D = dl();
   for (const m of modelOrder()) {
     try {
-      const r = await gem(m, "generateContent", { contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }], generationConfig: { temperature: 0, maxOutputTokens: 300, responseMimeType: "application/json" } });
-      const o = parseJSON(gemText(await r.json())); if (!o) { last = { code: "badjson" }; continue; }
+      late(D); const r = await gem(m, "generateContent", { contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }], generationConfig: { temperature: 0, maxOutputTokens: 300, responseMimeType: "application/json" } });
+      const o = parseJSON(gemText(await stall(r.json(), 8000))); if (!o) { last = { code: "badjson" }; continue; }
       let c = Number(o.clarity); S && (S.lastClar = isFinite(c) && c > 0 ? Math.round(clamp(c, 0, 100)) : null);
       return String(o.text || "").trim();
     } catch (e) { last = e; if (e.code === 401 || e.code === "nokey" || e.code === "net") throw e; }
@@ -314,7 +314,7 @@ async function groq(path, init) {
 }
 async function gem(model, method, body) {
   const key = DB.settings.key; if (!key) throw { code: "nokey" };
-  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 9000); let r;
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); let r;
   try { r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":" + method + (/stream/i.test(method) ? "?alt=sse" : ""), { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal: ac.signal }); }
   catch (e) { throw e && e.name === "AbortError" ? { code: "timeout" } : { code: "net" }; }
   finally { clearTimeout(tm); }
@@ -331,6 +331,8 @@ function toGemBody(messages, o, variant) {
 }
 function parseJSON(t) { if (!t) return null; const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; } }
 let goodModel = null;
+const dl = () => Date.now() + 16000, late = d => { if (Date.now() > d) throw { code: "timeout" }; };
+const stall = (p, ms) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj({ code: "timeout" }), ms))]);
 function modelOrder() { let list = (provider() === "gem" ? DB.settings.gmodels : DB.settings.models).slice(); if (goodModel && list.includes(goodModel)) list = [goodModel].concat(list.filter(m => m !== goodModel)); return provider() === "gem" ? list.concat(list) : list; }
 function llmFetch(m, messages, o, stream, variant) {
   if (provider() === "gem") return gem(m, stream ? "streamGenerateContent" : "generateContent", toGemBody(messages, o, variant));
@@ -339,11 +341,11 @@ function llmFetch(m, messages, o, stream, variant) {
   return groq("/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 async function chatJSON(messages, o) {
-  o = o || {}; let last = null;
+  o = o || {}; let last = null; const D = dl();
   for (const m of modelOrder()) {
     for (const variant of [0, 1]) {
       try {
-        const r = await llmFetch(m, messages, o, false, variant), j = await r.json();
+        late(D); const r = await llmFetch(m, messages, o, false, variant), j = await stall(r.json(), 8000);
         const obj = parseJSON(provider() === "gem" ? gemText(j) : j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
         if (obj) { goodModel = m; return obj; }
         last = { code: "badjson" };
@@ -353,15 +355,15 @@ async function chatJSON(messages, o) {
   throw last || { code: "unknown" };
 }
 async function chatStream(messages, o, onProg) {
-  o = Object.assign({ max: 700 }, o || {}); let last = null;
+  o = Object.assign({ max: 700 }, o || {}); let last = null; const D = dl();
   for (const m of modelOrder()) {
     for (const variant of [0, 1]) {
       try {
-        const r = await llmFetch(m, messages, o, true, variant);
+        late(D); const r = await llmFetch(m, messages, o, true, variant);
         if (!r.body || !r.body.getReader) throw { code: "nostream" };
         const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", acc = "";
         for (;;) {
-          const x = await rd.read(); if (x.done) break;
+          const x = await stall(rd.read(), 7000); if (x.done) break;
           buf += dec.decode(x.value, { stream: true }); const lines = buf.split("\n"); buf = lines.pop();
           for (const ln of lines) {
             const t = ln.trim(); if (!t.startsWith("data:")) continue; const d = t.slice(5).trim(); if (d === "[DONE]") continue;
@@ -875,6 +877,9 @@ function initEvents() {
   });
   $("#x-type").addEventListener("click", () => { if (!S) return; S.inputMode = S.inputMode === "type" ? "voice" : "type"; $("#x-form").hidden = S.inputMode !== "type"; $("#x-type span").textContent = S.inputMode === "type" ? "Parler" : "Écrire"; S.discard = S.state === "listening"; S.interrupted = true; stopSpeech(); if (micCtl) micCtl.stop(); if (S.wake) S.wake(); if (S.inputMode === "type") $("#x-text").focus(); });
   $("#x-form").addEventListener("submit", e => { e.preventDefault(); const t = $("#x-text").value.trim(); if (!t || !S || !S.running) return; $("#x-text").value = ""; S.typed = t; S.discard = S.state === "listening"; stopSpeech(); if (micCtl) micCtl.stop(); if (S.wake) S.wake(); });
+  const applySubs = () => { const on = DB.settings.subs !== false; document.body.classList.toggle("no-subs", !on); const b = $("#x-subs-btn"); if (b) b.textContent = on ? "Masquer le texte" : "Afficher le texte"; };
+  $("#x-subs-btn").addEventListener("click", () => { DB.settings.subs = DB.settings.subs === false; save(); applySubs(); });
+  applySubs();
   $("#x-fr-btn").addEventListener("click", () => { const f = $("#x-fr"); f.hidden = !f.hidden; if (!f.hidden && !f.textContent) f.textContent = "Pas de traduction pour ce message."; });
   const replay = slow => () => { if (!S || !S.running || !S.lastCoach) return; unlockAudio(); S.replay = { slow }; S.interrupted = S.state === "listening"; S.discard = S.state === "listening"; stopSpeech(); if (micCtl) micCtl.stop(); if (S.wake) S.wake(); };
   $("#x-slow").addEventListener("click", replay(true)); $("#x-again").addEventListener("click", replay(false));
