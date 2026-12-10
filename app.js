@@ -650,6 +650,88 @@ async function loop() {
   }
 }
 
+/* ================= conversation fluide (Gemini Live) ================= */
+const LIVE_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
+const LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-latest"];
+function liveSys() {
+  const p = P, n = p.lv, rule = RULES[Math.floor(clamp(n, 1, 6.99)) - 1];
+  const weak = Object.entries(p.weak || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join(", ") || "none known yet";
+  const mem = (p.mem && p.mem.length ? "What you remember about the learner: " + p.mem.join("; ") + "." : "") + (p.last ? " Last session (" + p.last.d + "): " + p.last.sum : "");
+  return `You are Kiko, a warm, funny, encouraging robot friend who helps a French speaker practise spoken English. This is a LIVE voice conversation, like a phone call with a friend, not a lesson.
+Learner: ${p.name}, ${p.age} years old. Level ${lvName(n)} (${n.toFixed(1)} on a 1 to 6 scale). Likes: ${p.interests || "unknown"}. Recurring difficulties: ${weak}. ${mem}
+Style: react naturally and briefly ("Oh nice!", "Really?", "Haha, same here"), then say at most two short sentences and usually end with a simple question. Never lecture, never use lists or long explanations. Speak only English, at a pace and with words that fit the level. Level rules for your own speech: ${rule}
+Corrections: never break the flow. When the learner makes a mistake, first answer what they meant, using the correct form naturally in your own sentence. About every third turn, when a mistake really matters, add a very short tip like "Small tip: you can say, ..." and then continue the conversation. Do not correct tiny slips.
+If the learner is silent, hesitates or says they are stuck, help with an easier question or offer a few words to start. If they speak French, say it in English very simply and invite them to try.
+${p.age < 18 ? "The learner is a minor: keep everything age-appropriate and never ask for personal data such as address, school name, phone number or full name." : "The learner is an adult: friendly and respectful tone."}`;
+}
+async function liveLoop(me) {
+  const key = DB.settings.key;
+  if (!key || provider() !== "gem") { toast("La conversation fluide demande une clé Gemini."); endSession(true); return; }
+  document.body.classList.add("live-mode");
+  let ctx, stream, ws = null, proc = null, src = null, muted = false, nextT = 0, srcs = [], coachTx = "", userTx = "", closed = false;
+  const status = on => { if (S !== me || !me.running) return; $("#x-status").textContent = muted ? "Micro coupé. Touche le micro pour reprendre." : on ? "Kiko parle. Tu peux l'interrompre." : "Parle naturellement, Kiko t'écoute."; };
+  const setSpeaking = on => { if (S !== me || !me.running) return; setUI(on ? "speaking" : "listening"); status(on); };
+  const flush = () => { srcs.forEach(s => { s.onended = null; try { s.stop(); } catch (e) {} }); srcs = []; nextT = 0; setSpeaking(false); };
+  me.liveStop = () => { closed = true; try { if (ws) { ws.onclose = null; ws.close(); } } catch (e) {} try { if (proc) proc.disconnect(); if (src) src.disconnect(); } catch (e) {} try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} try { if (ctx) ctx.close(); } catch (e) {} srcs = []; document.body.classList.remove("live-mode"); };
+  me.liveMute = () => { muted = !muted; $("#x-mic").classList.toggle("muted", muted); status(srcs.length > 0); };
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.resume) await ctx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  } catch (e) { me.liveStop(); toast(errText({ code: e && e.name === "NotFoundError" ? "nomic" : "mic" })); if (S === me) endSession(true); return; }
+  const play = b64 => {
+    const bin = atob(b64), n = bin.length >> 1, buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+    const t = Math.max(ctx.currentTime + 0.02, nextT); s.start(t); nextT = t + buf.duration; srcs.push(s);
+    s.onended = () => { srcs = srcs.filter(x => x !== s); if (!srcs.length) setSpeaking(false); };
+    if (srcs.length === 1) setSpeaking(true);
+  };
+  const commit = () => {
+    const u = userTx.trim(), c = coachTx.trim(); userTx = ""; coachTx = "";
+    if (!u || !c || S !== me || !me.running) return;
+    me.turns++; addTag("turn"); P.stats.turns++; me.ok++; if (norm(u).length > 8) addTag("long"); gainXP(10); SFX.ok();
+    me.hist.push({ role: "user", content: "Learner said: " + u }); me.hist.push({ role: "assistant", content: JSON.stringify({ reaction: "", reply: c }) }); me.lastCoach = c;
+    const secs = (Date.now() - me.t0) / 1000;
+    if (!today(P).goalHit && secs >= P.goal * 60) { today(P).goalHit = true; gainXP(20); confetti(); SFX.win(); toast("Objectif du jour atteint. Tu peux continuer ou terminer."); }
+  };
+  const onMsg = async e => {
+    if (closed) return; let d = e.data; if (d instanceof Blob) d = await d.text(); let j; try { j = JSON.parse(d); } catch (x) { return; }
+    if (j.goAway) { toast("La séance Live arrive à sa limite. Termine pour voir ton bilan."); return; }
+    const sc = j.serverContent; if (!sc || S !== me || !me.running) return;
+    if (sc.interrupted) { flush(); commit(); }
+    if (sc.inputTranscription && sc.inputTranscription.text) { if (coachTx.trim() && userTx.trim()) commit(); userTx += sc.inputTranscription.text; $("#x-heard").textContent = "« " + userTx.trim() + " »"; }
+    if (sc.outputTranscription && sc.outputTranscription.text) { coachTx += sc.outputTranscription.text; renderSubs(coachTx.trim()); }
+    const parts = sc.modelTurn && sc.modelTurn.parts || []; parts.forEach(x => { if (x.inlineData && x.inlineData.data) play(x.inlineData.data); });
+    if (sc.turnComplete) commit();
+  };
+  const connect = (m, cfg) => new Promise((res, rej) => {
+    const w = new WebSocket(LIVE_WS + encodeURIComponent(key)); let ok = false;
+    const t = setTimeout(() => { try { w.close(); } catch (e) {} rej({ code: "timeout" }); }, 5000);
+    w.onopen = () => {
+      const setup = { model: "models/" + m, generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } }, systemInstruction: { parts: [{ text: liveSys() }] }, inputAudioTranscription: {}, outputAudioTranscription: {} };
+      if (cfg) setup.realtimeInputConfig = { automaticActivityDetection: { endOfSpeechSensitivity: "END_SENSITIVITY_LOW", silenceDurationMs: 900 } };
+      w.send(JSON.stringify({ setup }));
+    };
+    w.onmessage = async ev => { let d = ev.data; if (d instanceof Blob) d = await d.text(); let j; try { j = JSON.parse(d); } catch (x) { return; } if (j.setupComplete && !ok) { ok = true; clearTimeout(t); w.onmessage = onMsg; res(w); } };
+    w.onclose = ev => { clearTimeout(t); if (!ok) rej({ code: ev.code, msg: ev.reason }); };
+  });
+  let last = null;
+  setUI("thinking"); $("#x-status").textContent = "Connexion à Kiko…";
+  for (const m of LIVE_MODELS) { for (const cfg of [true, false]) { if (ws || closed) break; try { ws = await connect(m, cfg); } catch (e) { last = e; } } if (ws) break; }
+  if (!ws) { me.liveStop(); toast(last && /quota|exceeded/i.test(last.msg || "") ? "Quota Live atteint pour le moment. Réessaie plus tard ou utilise « Parler avec Kiko »." : "La conversation fluide n'est pas disponible. Utilise « Parler avec Kiko »."); if (S === me) endSession(true); return; }
+  ws.onclose = ev => { if (closed || S !== me || !me.running) return; me.liveStop(); toast("La connexion avec Kiko s'est interrompue."); endSession(me.turns < 2); };
+  src = ctx.createMediaStreamSource(stream); proc = ctx.createScriptProcessor(2048, 1, 1); const sink = ctx.createGain(); sink.gain.value = 0;
+  src.connect(proc); proc.connect(sink); sink.connect(ctx.destination); const ratio = ctx.sampleRate / 16000;
+  proc.onaudioprocess = ev => {
+    if (muted || closed || !ws || ws.readyState !== 1) return; const inp = ev.inputBuffer.getChannelData(0), n = Math.floor(inp.length / ratio), out = new Uint8Array(n * 2);
+    for (let i = 0; i < n; i++) { const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio)); let s = 0; for (let k = a; k < b; k++) s += inp[k]; s /= b - a; const v = Math.round(Math.max(-1, Math.min(1, s)) * 32767); out[2 * i] = v & 255; out[2 * i + 1] = (v >> 8) & 255; }
+    let bin = ""; for (let i = 0; i < out.length; i++) bin += String.fromCharCode(out[i]);
+    ws.send(JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: "audio/pcm;rate=16000" } } }));
+  };
+  setSpeaking(false);
+  ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: "(The session starts now. Greet " + P.name + " in one short sentence" + (P.last ? " and mention something from the last session" : "") + ", then ask one easy first question.)" }] }], turnComplete: true } }));
+}
+
 function setAudio(on) {
   if (!S) return; S.audio = on; document.body.classList.toggle("audio-only", on); lockScreen(on);
   if (on) { toast("Mode oreillettes. Parle quand tu entends le bip. Dis « stop » pour finir, « repeat » pour réécouter."); if (S.state === "waiting") { if (S.wake) S.wake(); } }
@@ -664,6 +746,7 @@ async function startSession(sc, topic, opts) {
   clearInterval(startSession.iv); const me = S;
   startSession.iv = setInterval(() => { if (S !== me) return; const s = Math.floor((Date.now() - me.t0) / 1000); $("#x-time").textContent = Math.floor(s / 60) + ":" + pad(s % 60); }, 1000);
   if (opts.audio) setAudio(true);
+  if (opts.live) { me.live = true; await liveLoop(me); return; }
   if (sc.kind === "twister") { document.body.classList.add("kind-twister"); setUI("thinking"); await twisterLoop(me); return; }
   setUI("thinking");
   try {
@@ -678,6 +761,7 @@ async function startSession(sc, topic, opts) {
 
 async function endSession(silent) {
   const me = S; if (!me || !me.running) return; me.running = false; clearInterval(startSession.iv); lockScreen(false);
+  if (me.liveStop) me.liveStop();
   me.discard = true; stopSpeech(); if (micCtl) micCtl.stop(); if (me.wake) me.wake();
   avatar.setMode("idle");
   const mins = Math.max(0.3, r1((Date.now() - me.t0) / 60000));
@@ -840,6 +924,7 @@ function initEvents() {
     DB.profiles.push(p); P = p; DB.active = p.id; save(); $("#np-name").value = ""; $("#np-age").value = ""; $("#np-int").value = ""; openHome();
   });
   $("#btn-free").addEventListener("click", () => startSession(FREE, ""));
+  $("#btn-live").addEventListener("click", () => startSession(FREE, "", { live: true }));
   $("#btn-fam").addEventListener("click", openFamily); $("#btn-badges").addEventListener("click", openBadges);
   $("#f-back").addEventListener("click", openHome); $("#b-back").addEventListener("click", openHome); $("#m-done").addEventListener("click", openHome);
   $("#f-share").addEventListener("click", async () => { const t = shareText(); try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; } try { await navigator.clipboard.writeText(t); toast("Code copié. Colle-le dans le groupe famille."); } catch (e) { toast("Copie ce code : " + t); } });
@@ -867,6 +952,7 @@ function initEvents() {
   /* séance */
   $("#x-end").addEventListener("click", () => endSession(false));
   $("#x-mic").addEventListener("click", () => {
+    if (S && S.live) { if (S.liveMute) S.liveMute(); return; }
     unlockAudio(); if (!S || !S.running) return;
     if (S.state === "speaking") { S.interrupted = false; S.cut = true; stopSpeech(); }
     else if (S.state === "listening") { if (micCtl) micCtl.stop(); }
