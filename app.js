@@ -304,7 +304,7 @@ async function hearTurn(lang) {
 }
 
 /* ================= cerveau (Gemini ou Groq, selon la clé) ================= */
-const provider = () => /^AIza/.test(DB.settings.key) ? "gem" : "groq";
+const provider = () => /^gsk_/.test(DB.settings.key) ? "groq" : "gem";
 async function groq(path, init) {
   const key = DB.settings.key; if (!key) throw { code: "nokey" };
   let r; try { r = await fetch("https://api.groq.com/openai/v1" + path, Object.assign({}, init, { headers: Object.assign({}, init.headers || {}, { Authorization: "Bearer " + key }) })); }
@@ -817,7 +817,7 @@ function openSettings(back) {
 
 /* ================= branchements ================= */
 function initEvents() {
-  $("#btn-key").addEventListener("click", () => { const k = $("#in-key").value.trim(); if (!/^(AIza|gsk_)/.test(k)) { toast("La clé Gemini commence par AIza (ou gsk_ pour Groq)."); return; } DB.settings.key = k; save(); boot(); });
+  $("#btn-key").addEventListener("click", () => { const k = $("#in-key").value.trim(); if (k.length < 20 || /\s/.test(k)) { toast("Cette clé semble incomplète. Copie-la en entier."); return; } DB.settings.key = k; save(); boot(); });
   $("#btn-newp").addEventListener("click", () => go("s-newp", "form"));
   $("#btn-set1").addEventListener("click", () => openSettings(openProfiles));
   $("#btn-set2").addEventListener("click", () => openSettings(openHome));
@@ -878,7 +878,7 @@ function boot() {
 function init() {
   load(); DB.profiles.forEach(migrate);
   const m = location.hash.match(/#k=([A-Za-z0-9+/=_-]+)/);
-  if (m) { try { const k = atob(m[1]); if (/^(AIza|gsk_)/.test(k)) { DB.settings.key = k; save(); toast("Clé enregistrée. Bienvenue !"); } } catch (e) {} try { history.replaceState(null, "", location.pathname); } catch (e) {} }
+  if (m) { try { const k = atob(m[1]); if (k.length >= 20 && !/\s/.test(k)) { DB.settings.key = k; save(); toast("Clé enregistrée. Bienvenue !"); } } catch (e) {} try { history.replaceState(null, "", location.pathname); } catch (e) {} }
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const lk = document.createElement("link"); lk.rel = "manifest"; lk.href = ios ? "manifest-ios.webmanifest" : "manifest.webmanifest"; document.head.append(lk);
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
