@@ -1,0 +1,11 @@
+KIKO, coach d'anglais vocal (application web installable)
+
+Contenu : index.html, style.css, app.js, avatar.js, sw.js, 2 manifests, dossier lib (three.js) et dossier icons.
+Ne renommez aucun fichier et gardez les dossiers lib et icons tels quels.
+Hébergement conseillé : GitHub Pages (gratuit). Voir le guide dans la conversation.
+La clé (Gemini ou Groq) n'est jamais dans ces fichiers : chaque appareil la reçoit via le lien d'invitation.
+
+VERSION 3 : clarté de la voix et mots à prononcer, boutique de tenues (pièces), mode oreillettes (commandes vocales : stop, repeat, slower, help), vue parent (coller les messages Kiko de la famille), jeux (virelangues, 20 questions, devine le mot, Kiko devine).
+Pour mettre à jour : envoyer TOUS les fichiers du dossier kiko sur GitHub (Add file > Upload files), puis Commit changes.
+
+VERSION 4 : fonctionne avec une clé Google Gemini (aistudio.google.com/apikey, commence par AIza) ou Groq (gsk_). Le fournisseur est choisi automatiquement selon la clé.

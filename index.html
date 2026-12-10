@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Kiko, coach d'anglais</title>
+<meta name="theme-color" content="#0f1630">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="mode-home">
+<div id="backdrop" aria-hidden="true"></div>
+<div id="confetti" aria-hidden="true"></div>
+
+<main id="app">
+  <div id="stage"><canvas id="kiko" aria-label="Kiko, ton coach"></canvas></div>
+
+  <!-- Réglage de départ -->
+  <section id="s-setup" class="screen" hidden>
+    <h1>Salut, je suis Kiko</h1>
+    <p class="lead">Je serai ton coach d'anglais. Il me faut juste une clé gratuite (Google Gemini) pour réfléchir et t'écouter.</p>
+    <div class="card">
+      <ol class="steps">
+        <li>Ouvre <b>aistudio.google.com/apikey</b> et connecte-toi avec ton compte Google (sans carte bancaire).</li>
+        <li>Clique sur <b>Créer une clé</b>, puis copie-la (elle commence par AIza).</li>
+        <li>Colle-la ici.</li>
+      </ol>
+      <label for="in-key">Clé Gemini</label>
+      <input id="in-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
+      <button class="btn" id="btn-key">Enregistrer la clé</button>
+    </div>
+    <p class="hint">Si quelqu'un de la famille t'a envoyé un lien d'invitation, ouvre simplement ce lien.</p>
+  </section>
+
+  <!-- Profils -->
+  <section id="s-profiles" class="screen" hidden>
+    <h1>Qui parle aujourd'hui ?</h1>
+    <div id="plist" class="plist"></div>
+    <button class="btn ghost" id="btn-newp">Ajouter un profil</button>
+    <button class="link" id="btn-set1">Réglages</button>
+  </section>
+
+  <section id="s-newp" class="screen" hidden>
+    <h1>Nouveau profil</h1>
+    <div class="card form">
+      <label for="np-name">Prénom</label><input id="np-name" maxlength="24" autocomplete="off">
+      <div class="row2">
+        <div><label for="np-age">Âge</label><input id="np-age" type="number" inputmode="numeric" min="6" max="99"></div>
+        <div><label for="np-lv">Niveau</label><select id="np-lv"><option value="1.3">Je débute</option><option value="2.3" selected>Quelques bases</option><option value="3.3">Je me débrouille</option><option value="4.3">À l'aise</option></select></div>
+      </div>
+      <label>Objectif par jour</label>
+      <div class="seg" id="np-goal"><button type="button" data-v="5" aria-pressed="false">5 min</button><button type="button" data-v="10" aria-pressed="true">10 min</button></div>
+      <label>Aide en français</label>
+      <div class="seg" id="np-fr"><button type="button" data-v="1" aria-pressed="true">Oui</button><button type="button" data-v="0" aria-pressed="false">Non</button></div>
+      <label>Couleur de Kiko</label>
+      <div class="seg colors" id="np-col"></div>
+      <label for="np-int">Ce que tu aimes (facultatif)</label><input id="np-int" maxlength="100" placeholder="foot, jeux vidéo, cuisine, voyages…" autocomplete="off">
+    </div>
+    <div class="row2"><button class="btn ghost" id="np-cancel">Annuler</button><button class="btn" id="np-save">Créer</button></div>
+  </section>
+
+  <!-- Accueil -->
+  <section id="s-home" class="screen" hidden>
+    <div class="hud">
+      <button class="chip" id="h-switch"><span id="h-name"></span></button>
+      <span class="chip warm"><b id="h-streak">0</b> j de suite</span>
+      <span class="chip"><b id="h-rank"></b></span>
+    </div>
+    <div class="xpbar"><i id="h-xpfill"></i></div>
+    <p class="hint" id="h-xptxt"></p>
+    <p class="bubble" id="h-greet"></p>
+    <button class="btn big" id="btn-free">Parler avec Kiko</button>
+    <div class="card" id="h-mission"></div>
+    <h2>Jeux de rôle</h2>
+    <div class="scenes" id="h-scenes"></div>
+    <h2>Jeux</h2>
+    <div class="scenes" id="h-games"></div>
+    <div class="row3">
+      <button class="btn ghost" id="btn-shop">Boutique</button>
+      <button class="btn ghost" id="btn-audio">Oreillettes</button>
+      <button class="btn ghost" id="btn-badges">Badges</button>
+    </div>
+    <div class="row3">
+      <button class="btn ghost" id="btn-fam">Défi famille</button>
+      <button class="btn ghost" id="btn-parent">Vue parent</button>
+      <button class="btn ghost" id="btn-set2">Réglages</button>
+    </div>
+    <div class="week" id="h-week" aria-label="7 derniers jours"></div>
+  </section>
+
+  <!-- Séance -->
+  <section id="s-session" class="screen" hidden>
+    <div class="hud">
+      <button class="chip" id="x-end">Terminer</button>
+      <span class="chip" id="x-scene"></span>
+      <span class="chip warm"><b id="x-xp">0</b> XP</span>
+      <span class="chip" id="x-time">0:00</span>
+    </div>
+    <div class="goals" id="x-goals"></div>
+    <div class="subs" id="x-subs" aria-live="polite"></div>
+    <div class="fr" id="x-fr" hidden></div>
+    <div class="heard" id="x-heard"></div>
+    <div class="fix" id="x-fix" hidden></div>
+    <div class="dock">
+      <button class="side" id="x-help" aria-label="Je suis bloqué"><span>Comment<br>dire ?</span></button>
+      <button class="mic" id="x-mic" aria-label="Parler"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><i class="ring"></i></button>
+      <button class="side" id="x-type" aria-label="Écrire"><span>Écrire</span></button>
+    </div>
+    <div class="status" id="x-status"></div>
+    <form id="x-form" class="typebar" hidden><input id="x-text" autocomplete="off" placeholder="Écris en anglais…"><button class="btn small" type="submit">Envoyer</button></form>
+    <div class="subtools"><button class="link" id="x-fr-btn">Traduire</button><button class="link" id="x-slow">Plus lent</button><button class="link" id="x-again">Répéter</button><button class="link" id="x-audio">Oreillettes</button></div>
+  </section>
+
+  <!-- Bilan -->
+  <section id="s-summary" class="screen" hidden>
+    <h1>Bien joué !</h1>
+    <div class="card center"><div class="bigscore" id="m-score">–</div><div class="muted">score de la séance</div>
+      <div class="pills"><span class="chip warm">+<b id="m-xp">0</b> XP</span><span class="chip" id="m-lv"></span><span class="chip"><b id="m-min">0</b> min</span><span class="chip">clarté <b id="m-clar">–</b></span></div>
+      <p id="m-msg" class="lead"></p></div>
+    <div class="card" id="m-badges" hidden><h3>Nouveau badge</h3><div id="m-badgelist"></div></div>
+    <div class="card" id="m-winsbox"><h3>Ce qui était top</h3><ul id="m-wins"></ul></div>
+    <div class="card" id="m-focusbox"><h3>À travailler demain</h3><ul id="m-focus"></ul></div>
+    <div class="card" id="m-wordsbox" hidden><h3>Nouveaux mots</h3><ul class="words" id="m-words"></ul></div>
+    <button class="btn" id="m-share">Partager mon score</button>
+    <button class="btn ghost" id="m-done">Retour</button>
+  </section>
+
+  <!-- Défi famille -->
+  <section id="s-family" class="screen" hidden>
+    <h1>Défi famille</h1>
+    <p class="lead">Classement de la semaine. Chacun envoie son code dans le groupe famille, les autres le collent ici.</p>
+    <div class="card" id="f-board"></div>
+    <button class="btn" id="f-share">Envoyer mon code</button>
+    <div class="card"><label for="f-in">Coller le code d'un autre</label><textarea id="f-in" rows="2" placeholder="KIKO1:…"></textarea><button class="btn ghost" id="f-add">Ajouter</button></div>
+    <button class="btn ghost" id="f-parent">Vue parent</button>
+    <button class="btn ghost" id="f-back">Retour</button>
+  </section>
+
+  <!-- Vue parent -->
+  <section id="s-parent" class="screen" hidden>
+    <h1>Vue parent</h1>
+    <p class="lead">Colle ici les messages Kiko reçus dans le groupe famille (tu peux en coller plusieurs d'un coup). Je garde le plus récent de chacun.</p>
+    <div id="pa-list"></div>
+    <div class="card"><label for="pa-in">Messages à ajouter</label><textarea id="pa-in" rows="3" placeholder="Léo sur Kiko : 42 min… KIKO1:…"></textarea><button class="btn" id="pa-add">Ajouter</button></div>
+    <button class="btn ghost" id="pa-back">Retour</button>
+  </section>
+
+  <!-- Boutique -->
+  <section id="s-shop" class="screen" hidden>
+    <h1>Boutique de Kiko</h1>
+    <p class="lead">Tes pièces : <b id="sh-coins">0</b>. Tu en gagnes en parlant avec Kiko (1 pièce par XP).</p>
+    <div id="sh-list" class="shoplist"></div>
+    <button class="btn ghost" id="sh-back">Retour</button>
+  </section>
+
+  <section id="s-badges" class="screen" hidden>
+    <h1>Mes badges</h1><div class="badges" id="b-list"></div><button class="btn ghost" id="b-back">Retour</button>
+  </section>
+
+  <!-- Réglages -->
+  <section id="s-settings" class="screen" hidden>
+    <h1>Réglages</h1>
+    <div class="card form">
+      <label for="st-key">Clé IA (Gemini, ou Groq)</label><input id="st-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label for="st-voice">Voix de Kiko</label><select id="st-voice"></select>
+      <label for="st-rate">Vitesse de la voix <b id="st-ratev"></b></label><input id="st-rate" type="range" min="0.7" max="1.2" step="0.05">
+      <label class="check"><input type="checkbox" id="st-hands"> Mains libres (Kiko m'écoute tout seul après chaque phrase)</label>
+      <label class="check"><input type="checkbox" id="st-sound"> Sons et bruitages</label>
+      <button class="btn ghost" id="st-test">Tester la voix</button>
+    </div>
+    <div class="card"><h3>Inviter la famille</h3><p class="muted">Crée un lien qui contient la clé. Envoie-le en message privé uniquement.</p><button class="btn ghost" id="st-invite">Créer le lien d'invitation</button><textarea id="st-link" rows="3" readonly hidden></textarea></div>
+    <div class="row2"><button class="btn ghost" id="st-back">Retour</button><button class="btn" id="st-save">Enregistrer</button></div>
+    <button class="link danger" id="st-reset">Effacer toutes les données de cet appareil</button>
+  </section>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+<script src="lib/three.min.js"></script>
+<script src="avatar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
