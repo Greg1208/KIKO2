@@ -100,9 +100,9 @@ const BADGES = [
 
 /* ================= stockage ================= */
 const LSK = "kiko-v1";
-let DB = { profiles: [], active: null, family: {}, settings: { key: "", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"], gmodels: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"], voice: "", rate: 1, hands: true, sound: true } };
+let DB = { profiles: [], active: null, family: {}, settings: { key: "", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"], gmodels: ["gemini-3-flash-preview", "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.7-flash"], voice: "", rate: 1, hands: true, sound: true, fast: true } };
 function load() {
-  try { const x = JSON.parse(localStorage.getItem(LSK) || "null"); if (x) { DB = Object.assign(DB, x); const gm = DB.settings.gmodels; DB.settings = Object.assign({ key: "", models: DB.settings.models, voice: "", rate: 1, hands: true, sound: true }, x.settings || {}); DB.settings.gmodels = gm; } } catch (e) {}
+  try { const x = JSON.parse(localStorage.getItem(LSK) || "null"); if (x) { DB = Object.assign(DB, x); const gm = DB.settings.gmodels; DB.settings = Object.assign({ key: "", models: DB.settings.models, voice: "", rate: 1, hands: true, sound: true, fast: true }, x.settings || {}); DB.settings.gmodels = gm; } } catch (e) {}
 }
 function save() { try { localStorage.setItem(LSK, JSON.stringify(DB)); } catch (e) {} }
 let P = null;
@@ -208,7 +208,8 @@ function speak(text, o) {
 }
 
 /* ================= écoute ================= */
-let micCtl = null, sttNative = false, lastNativeConf = 0;
+let sttFail = false, micCtl = null, sttNative = false, lastNativeConf = 0;
+const hasSR = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 function pickMime() { for (const m of ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"]) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) {} } return ""; }
 async function recordTurn() {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -286,7 +287,7 @@ function nativeRecognize(lang) {
   });
 }
 async function hearTurn(lang) {
-  setUI("listening");
+  setUI("listening"); if (!sttNative && DB.settings.fast !== false && hasSR() && !sttFail) sttNative = true;
   try {
     S.discard = false; S.lastClar = null; if (S.audio) SFX.tick();
     if (sttNative) { lastNativeConf = 0; const nt = (await nativeRecognize(lang)).trim(); if (S.discard) { S.discard = false; return ""; } S.lastClar = lastNativeConf > 0 ? Math.round(lastNativeConf * 100) : null; return nt; }
@@ -296,7 +297,8 @@ async function hearTurn(lang) {
     setUI("thinking");
     return await transcribe(rr, lang);
   } catch (e) {
-    if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) throw { code: "mic" };
+    if (sttNative && e && (e.code === "nosr" || e.code === "service-not-allowed" || e.code === "network" || e.code === "language-not-supported")) { sttNative = false; sttFail = true; toast("Reconnaissance rapide indisponible, je passe sur Google."); return ""; }
+    if (e && (e.name === "NotAllowedError" || e.name === "SecurityError" || e.code === "not-allowed")) throw { code: "mic" };
     if (e && e.name === "NotFoundError") throw { code: "nomic" };
     if (e && (e.code === 429 || e.code === "nokey") && !sttNative) { sttNative = true; toast("Quota de reconnaissance atteint. Je passe sur la reconnaissance du téléphone."); return ""; }
     throw e;
@@ -314,11 +316,11 @@ async function groq(path, init) {
 }
 async function gem(model, method, body) {
   const key = DB.settings.key; if (!key) throw { code: "nokey" };
-  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); let r;
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), /stream/i.test(method) ? 3500 : 6000); let r;
   try { r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":" + method + (/stream/i.test(method) ? "?alt=sse" : ""), { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal: ac.signal }); }
-  catch (e) { throw e && e.name === "AbortError" ? { code: "timeout" } : { code: "net" }; }
+  catch (e) { if (e && e.name === "AbortError") { cool[model] = Date.now() + 30000; throw { code: "timeout" }; } throw { code: "net" }; }
   finally { clearTimeout(tm); }
-  if (!r.ok) { let m = ""; try { m = (await r.text()).slice(0, 300); } catch (e) {} throw { code: /API key not valid|API_KEY_INVALID/i.test(m) ? 401 : r.status, msg: m }; }
+  if (!r.ok) { if ([429, 500, 503, 404].includes(r.status)) cool[model] = Date.now() + (r.status === 404 ? 3600000 : 30000); let m = ""; try { m = (await r.text()).slice(0, 300); } catch (e) {} throw { code: /API key not valid|API_KEY_INVALID/i.test(m) ? 401 : r.status, msg: m }; }
   return r;
 }
 function gemText(j) { const p = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts; return p ? p.filter(x => x.text && !x.thought).map(x => x.text).join("") : ""; }
@@ -330,10 +332,10 @@ function toGemBody(messages, o, variant) {
   return { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: gc };
 }
 function parseJSON(t) { if (!t) return null; const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; } }
-let goodModel = null;
+let goodModel = null; const cool = {};
 const dl = () => Date.now() + 16000, late = d => { if (Date.now() > d) throw { code: "timeout" }; };
 const stall = (p, ms) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj({ code: "timeout" }), ms))]);
-function modelOrder() { let list = (provider() === "gem" ? DB.settings.gmodels : DB.settings.models).slice(); if (goodModel && list.includes(goodModel)) list = [goodModel].concat(list.filter(m => m !== goodModel)); return provider() === "gem" ? list.concat(list) : list; }
+function modelOrder() { let list = (provider() === "gem" ? DB.settings.gmodels : DB.settings.models).slice(); if (goodModel && list.includes(goodModel)) list = [goodModel].concat(list.filter(m => m !== goodModel)); if (provider() !== "gem") return list; const ok = list.filter(m => !(cool[m] > Date.now())); return (ok.length ? ok : list).concat(list); }
 function llmFetch(m, messages, o, stream, variant) {
   if (provider() === "gem") return gem(m, stream ? "streamGenerateContent" : "generateContent", toGemBody(messages, o, variant));
   const body = { model: m, messages, temperature: o.temp == null ? 0.7 : o.temp, max_tokens: o.max || 900 };
@@ -816,7 +818,7 @@ function openFamily() {
 }
 function openBadges() { const l = $("#b-list"); l.replaceChildren(); BADGES.forEach(b => { const on = !!(P.badges || {})[b.id], d = el("div", "badge" + (on ? "" : " off")); d.append(el("div", "medal", on ? "★" : "?"), el("b", "", b.name), el("span", "", b.desc)); l.append(d); }); go("s-badges", "form"); }
 function openSettings(back) {
-  $("#st-key").value = DB.settings.key; $("#st-rate").value = DB.settings.rate; $("#st-ratev").textContent = DB.settings.rate; $("#st-hands").checked = DB.settings.hands; $("#st-sound").checked = DB.settings.sound;
+  $("#st-key").value = DB.settings.key; $("#st-rate").value = DB.settings.rate; $("#st-ratev").textContent = DB.settings.rate; $("#st-hands").checked = DB.settings.hands; $("#st-sound").checked = DB.settings.sound; $("#st-fast").checked = DB.settings.fast !== false;
   const sel = $("#st-voice"); sel.replaceChildren(); sel.append(new Option("Automatique", "")); loadVoices(); voices.forEach(v => sel.append(new Option(v.name + " (" + v.lang + ")", v.name))); sel.value = DB.settings.voice;
   $("#st-link").hidden = true; openSettings.back = back || openHome; go("s-settings", "form");
 }
@@ -850,7 +852,7 @@ function initEvents() {
   $("#x-audio").addEventListener("click", () => { if (S && S.running) setAudio(!S.audio); });
   $("#st-rate").addEventListener("input", e => { $("#st-ratev").textContent = e.target.value; });
   $("#st-test").addEventListener("click", () => { unlockAudio(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); speak("Hi! I'm Kiko, your English coach. Let's talk!"); });
-  $("#st-save").addEventListener("click", () => { DB.settings.key = $("#st-key").value.trim(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); DB.settings.hands = $("#st-hands").checked; DB.settings.sound = $("#st-sound").checked; save(); toast("Réglages enregistrés."); openSettings.back(); });
+  $("#st-save").addEventListener("click", () => { DB.settings.key = $("#st-key").value.trim(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); DB.settings.hands = $("#st-hands").checked; DB.settings.sound = $("#st-sound").checked; DB.settings.fast = $("#st-fast").checked; if (DB.settings.fast) { sttFail = false; } else sttNative = false; save(); toast("Réglages enregistrés."); openSettings.back(); });
   $("#st-back").addEventListener("click", () => openSettings.back());
   $("#st-test").addEventListener("click", async () => {
     const k = $("#st-key").value.trim(); if (k) { DB.settings.key = k; save(); }
