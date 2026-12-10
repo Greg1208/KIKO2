@@ -41,15 +41,15 @@ const SCENES = [
 const FREE = { id: "free", name: "Discussion libre", acc: [], bd: "free", goals: [] };
 const GAMES = [
   { id: "twist", name: "Virelangues", sub: "Échauffe ta prononciation", kind: "twister", game: true, acc: [], bd: "free", min: 0, goals: [] },
-  { id: "g20", name: "20 questions", sub: "Devine ce que Kiko a en tête", game: true, acc: ["glasses"], bd: "free", min: 0,
+  { id: "g20", name: "20 questions", sub: "Devine ce que ton coach a en tête", game: true, acc: ["glasses"], bd: "free", min: 0,
     role: "a game host playing 20 questions. Secretly choose ONE well-known thing (an animal, an object or a food, simple enough for the learner's level) and never reveal it unless the learner guesses it or gives up after 20 questions. Answer each question only with yes, no or sometimes, plus at most a tiny hint, and count the questions aloud ('Question 5'). Keep the game fast and correct only mistakes that block understanding.",
-    goals: ["Trouve la chose secrète de Kiko"] },
-  { id: "gword", name: "Devine le mot", sub: "Kiko donne des indices", game: true, acc: ["cap"], bd: "free", min: 0,
+    goals: ["Trouve la chose secrète de ton coach"] },
+  { id: "gword", name: "Devine le mot", sub: "Ton coach donne des indices", game: true, acc: ["cap"], bd: "free", min: 0,
     role: "a game host. Think of ONE simple word (a thing, an animal or a place) and give clues one at a time, from easy to hard, in short sentences like 'It is an animal. It lives in water.' The learner guesses; if wrong, give one more clue. After 5 clues, reveal the word. Never say the word before it is guessed. Keep it fast and correct only blocking mistakes.",
     goals: ["Devine le mot grâce aux indices"] },
-  { id: "gguess", name: "Kiko devine", sub: "Pense à un animal, Kiko pose des questions", game: true, acc: ["chef"], bd: "free", min: 0,
+  { id: "gguess", name: "Le coach devine", sub: "Pense à un animal, ton coach pose des questions", game: true, acc: ["chef"], bd: "free", min: 0,
     role: "a game player. The learner secretly thinks of an animal or an object. You ask ONE short yes/no question per turn to guess it (start with 'Is it an animal?'). After about 6 to 8 questions, make a guess. When your guess is right, celebrate and put 0 in goals_done. Do not correct unless the learner's answer is not understandable.",
-    goals: ["Fais deviner ton secret à Kiko"] }
+    goals: ["Fais deviner ton secret à ton coach"] }
 ];
 const TWISTERS = [
   { t: "Red lorry, yellow lorry.", lv: 1 }, { t: "Fresh fried fish.", lv: 1 }, { t: "Three free throws.", lv: 1 },
@@ -68,9 +68,9 @@ const SHOP = [
   { id: "crown", slot: "head", name: "Couronne", price: 300 }
 ];
 const MISSIONS = [
-  { id: "turns", tag: "turn", n: 8, fr: "Fais 8 échanges avec Kiko", lv: 0 },
+  { id: "turns", tag: "turn", n: 8, fr: "Fais 8 échanges avec ton coach", lv: 0 },
   { id: "repeat", tag: "repeat", n: 3, fr: "Réussis 3 répétitions corrigées", lv: 0 },
-  { id: "question", tag: "question", n: 3, fr: "Pose 3 questions à Kiko", lv: 1 },
+  { id: "question", tag: "question", n: 3, fr: "Pose 3 questions à ton coach", lv: 1 },
   { id: "polite", tag: "polite", n: 2, fr: "Utilise 2 formules polies (Could I…, I'd like…)", lv: 1 },
   { id: "words", tag: "new_word", n: 4, fr: "Utilise 4 mots nouveaux", lv: 1 },
   { id: "past", tag: "past", n: 3, fr: "Fais 3 phrases au passé", lv: 2 },
@@ -93,7 +93,7 @@ const BADGES = [
   { id: "dubai", name: "Dubaï", desc: "Salon à Dubaï réussi", t: p => (p.scenesDone || {}).fair > 0 },
   { id: "tw5", name: "Langue agile", desc: "5 virelangues réussis", t: p => (p.stats.twisters || 0) >= 5 },
   { id: "clar", name: "Bien articulé", desc: "Clarté de voix moyenne de 80 ou plus sur une séance", t: (p, c) => c && c.clar >= 80 },
-  { id: "game", name: "Joueur", desc: "Gagner un jeu avec Kiko", t: p => (p.stats.games || 0) >= 1 },
+  { id: "game", name: "Joueur", desc: "Gagner un jeu avec ton coach", t: p => (p.stats.games || 0) >= 1 },
   { id: "style", name: "Fashion", desc: "Posséder 3 accessoires", t: p => (p.own || []).length >= 3 },
   { id: "lvup", name: "Niveau supérieur", desc: "Passer au niveau CEFR suivant", t: p => Math.floor(p.lv) > Math.floor(p.lv0 || p.lv) }
 ];
@@ -126,6 +126,7 @@ function today(p) {
 const missionDef = p => MISSIONS.find(m => m.id === today(p).mission);
 
 function migrate(p) {
+  if (!p.coach || p.coach === "kiko") p.coach = "emma";
   if (p.coins == null) p.coins = p.xp || 0; p.own = p.own || []; p.wear = p.wear || {}; p.pron = p.pron || {}; p.stats = p.stats || {};
   ["turns", "repeats", "missions", "twisters", "games"].forEach(k => { p.stats[k] = p.stats[k] || 0; }); return p;
 }
@@ -388,12 +389,12 @@ function errText(e) {
   if (c === "net") return "Pas de connexion. Vérifie le réseau.";
   if (c === "mic") return "Le micro est refusé. Autorise-le dans les réglages du navigateur, ou utilise « Écrire ».";
   if (c === "nomic") return "Aucun micro trouvé. Utilise « Écrire ».";
-  return "Kiko n'a pas pu répondre. Réessaie.";
+  return "Ton coach n'a pas pu répondre. Réessaie.";
 }
 
 /* ================= séance ================= */
 let S = null;
-const ST = { listening: "Je t'écoute. Touche le micro pour envoyer.", thinking: "Kiko réfléchit…", speaking: "Kiko parle. Touche le micro pour répondre.", waiting: "Touche le micro pour parler." };
+const ST = { listening: "Je t'écoute. Touche le micro pour envoyer.", thinking: "Ton coach réfléchit…", speaking: "Ton coach parle. Touche le micro pour répondre.", waiting: "Touche le micro pour parler." };
 function setUI(state) {
   if (!S) return; S.state = state;
   $("#x-mic").dataset.state = state; $("#x-status").textContent = ST[state] || "";
@@ -408,7 +409,7 @@ function sysPrompt() {
   const mode = sc.goals.length
     ? "Role-play: you play " + sc.role + " Stay in character and keep it realistic. Hidden mission goals (0-based): " + sc.goals.map((g, i) => i + ") " + g).join("; ") + ". Put a goal's index in goals_done when the learner has clearly achieved it. When all goals are done, say a short natural closing line and set scene_over to true."
     : "Free conversation. Topic: " + (S.topic || "whatever the learner likes") + ". If no topic is set, pick one from the learner's interests or ask what they want to talk about.";
-  return `You are Kiko, a cheerful, encouraging 3D robot coach who helps a French speaker practise spoken English. Everything you write is read aloud, so use short natural spoken sentences, with no emojis, no markdown and no lists.
+  const ci = avatar.info(); return `You are ${ci.name}, a cheerful, encouraging human-like English coach (never say you are a robot or an AI unless asked) who helps a French speaker practise spoken English. Everything you write is read aloud, so use short natural spoken sentences, with no emojis, no markdown and no lists.
 Learner: ${p.name}, ${p.age} years old. Level ${lvName(n)} (${n.toFixed(1)} on a 1 to 6 scale). Likes: ${p.interests || "unknown"}. Recurring difficulties: ${weak}. Words taught recently (reuse one if natural): ${known}.${pron ? " Words they struggle to pronounce (use one naturally and invite them to say it): " + pron + "." : ""}
 ${mem}${S.audio ? "\nAudio-only mode: the learner is not looking at the screen. Use one short sentence plus one question, and say any correction naturally." : ""}
 Mode: ${mode}
@@ -485,7 +486,7 @@ async function nextUserText() {
   }
   if (!me.running) return "";
   const help = me.help; me.help = false; me.lastHelp = help;
-  if (help) $("#x-status").textContent = "Dis ta phrase en français, Kiko la traduit.";
+  if (help) $("#x-status").textContent = "Dis ta phrase en français, ton coach la traduit.";
   const t = await hearTurn(help ? "fr" : "en");
   if (me.typed) { const x = me.typed; me.typed = null; me.lastHelp = false; return x; }
   return t;
@@ -493,8 +494,8 @@ async function nextUserText() {
 
 async function repeatDrill(better) {
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (!S.running) return false;
-    const said = await nextUserText(); if (!S.running) return false;
+    if (!S || !S.running) return false;
+    const said = await nextUserText(); if (!S || !S.running) return false;
     if (S.interrupted) return false;
     if (!said) { if (attempt === 0) await coachSay("Take your time. Try again.", { keepLast: true }); continue; }
     showHeard(said);
@@ -672,7 +673,7 @@ async function liveLoop(me) {
   if (!key || provider() !== "gem") { toast("La conversation fluide demande une clé Gemini."); endSession(true); return; }
   document.body.classList.add("live-mode");
   let pendingEnd = false, ctx, stream, ws = null, proc = null, src = null, muted = false, nextT = 0, srcs = [], coachTx = "", userTx = "", closed = false;
-  const status = on => { if (S !== me || !me.running) return; $("#x-status").textContent = muted ? "Micro coupé. Touche le micro pour reprendre." : on ? "Kiko parle. Tu peux l'interrompre." : "Parle naturellement, Kiko t'écoute."; };
+  const status = on => { if (S !== me || !me.running) return; $("#x-status").textContent = muted ? "Micro coupé. Touche le micro pour reprendre." : on ? "Ton coach parle. Tu peux l'interrompre." : "Parle naturellement, ton coach t'écoute."; };
   const setSpeaking = on => { if (S !== me || !me.running) return; setUI(on ? "speaking" : "listening"); status(on); };
   const flush = () => { srcs.forEach(s => { s.onended = null; try { s.stop(); } catch (e) {} }); srcs = []; nextT = 0; setSpeaking(false); };
   me.liveStop = () => { closed = true; try { if (ws) { ws.onclose = null; ws.close(); } } catch (e) {} try { if (proc) proc.disconnect(); if (src) src.disconnect(); } catch (e) {} try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} try { if (ctx) ctx.close(); } catch (e) {} srcs = []; document.body.classList.remove("live-mode"); };
@@ -732,10 +733,10 @@ async function liveLoop(me) {
     w.onclose = ev => { clearTimeout(t); if (!ok) rej({ code: ev.code, msg: ev.reason }); };
   });
   let last = null;
-  setUI("thinking"); $("#x-status").textContent = "Connexion à Kiko…";
+  setUI("thinking"); $("#x-status").textContent = "Connexion à ton coach…";
   for (const m of LIVE_MODELS) { for (const [cfg, tl] of hasGoals ? [[true, true], [false, true], [false, false]] : [[true, false], [false, false]]) { if (ws || closed) break; try { ws = await connect(m, cfg, tl); } catch (e) { last = e; } } if (ws) break; }
-  if (!ws) { me.liveStop(); toast(last && /quota|exceeded/i.test(last.msg || "") ? "Quota Live atteint pour le moment. Réessaie plus tard ou utilise « Parler avec Kiko »." : "La conversation fluide n'est pas disponible. Utilise « Parler avec Kiko »."); if (S === me) endSession(true); return; }
-  ws.onclose = ev => { if (closed || S !== me || !me.running) return; me.liveStop(); toast("La connexion avec Kiko s'est interrompue."); endSession(me.turns < 2); };
+  if (!ws) { me.liveStop(); toast(last && /quota|exceeded/i.test(last.msg || "") ? "Quota Live atteint pour le moment. Réessaie plus tard ou utilise « Parler avec ton coach »." : "La conversation fluide n'est pas disponible. Utilise « Parler avec ton coach »."); if (S === me) endSession(true); return; }
+  ws.onclose = ev => { if (closed || S !== me || !me.running) return; me.liveStop(); toast("La connexion avec ton coach s'est interrompue."); endSession(me.turns < 2); };
   src = ctx.createMediaStreamSource(stream); proc = ctx.createScriptProcessor(2048, 1, 1); const sink = ctx.createGain(); sink.gain.value = 0;
   src.connect(proc); proc.connect(sink); sink.connect(ctx.destination); const ratio = ctx.sampleRate / 16000;
   proc.onaudioprocess = ev => {
@@ -787,7 +788,7 @@ async function endSession(silent) {
     const sc = Math.round(me.twBest.reduce((a, b) => a + b, 0) / Math.max(1, me.twBest.length) * 100);
     r = { score: sc, message: me.okTw >= 3 ? "Tes lèvres sont bien échauffées !" : "Les virelangues, ça s'apprend. Rejoue demain, tu vas progresser vite.", wins: [me.okTw + " virelangue(s) réussi(s) sur 3", me.stars + " étoile(s) gagnée(s)"], focus: [], weak: [], words: [], memory: [] };
   } else try {
-    toast("Kiko prépare ton bilan…");
+    toast("Ton coach prépare ton bilan…");
     const tr = me.hist.map(m => m.role === "user" ? m.content.replace(/^Learner said: /, "Learner: ") : "Coach: " + ((parseJSON(m.content) || {}).reply || "")).join("\n");
     r = await chatJSON([{ role: "system", content: `You evaluate a spoken English practice session for a French learner (${P.name}, ${P.age} years old, level ${lvName(P.lv)}). Be fair and encouraging. level_score is the estimated CEFR level on a 1 to 6 scale (A1=1.0 ... C2=6.0). Write message, wins and focus in ${P.fr ? "French" : "simple English"}. memory holds 0 to 3 short neutral facts about the learner's interests or plans worth recalling next time (no health, no private data). Return ONLY JSON: {"score":0-100,"level_score":number,"message":"one encouraging sentence","wins":["2 or 3 items"],"focus":["1 or 2 items"],"weak":["1 to 3 short lowercase grammar tags"],"words":[{"en":"","fr":""}],"memory":["..."],"summary":"one English sentence about what was discussed"}` }, { role: "user", content: tr }], { max: 700, temp: 0.3 });
   } catch (e) { toast(errText(e)); }
@@ -832,7 +833,7 @@ function setGreet() {
 }
 function openHome() {
   if (!P) { openProfiles(); return; }
-  migrate(P); today(P); save(); avatar.setColor(P.color || COLORS[0]); avatar.setAccessories(outfit([])); avatar.setCoach(P.coach || "kiko"); setBackdrop("free");
+  migrate(P); today(P); save(); avatar.setColor(P.color || COLORS[0]); avatar.setAccessories(outfit([])); avatar.setCoach(P.coach || "emma"); setBackdrop("free");
   $("#h-name").textContent = P.name + " · " + lvName(P.lv); $("#h-streak").textContent = streakOf(P); $("#h-rank").textContent = rankOf(P.xp);
   const lv = xpLevel(P.xp), base = 60 * (lv - 1) * (lv - 1), next = 60 * lv * lv;
   $("#h-xpfill").style.width = Math.round((P.xp - base) / (next - base) * 100) + "%"; $("#h-xptxt").textContent = P.xp + " XP · prochain rang à " + next + " XP";
@@ -899,7 +900,7 @@ function openShop() {
     const l = el("div"); l.append(el("b", "", it.name), el("span", "muted", own ? (on ? "Porté" : "Dans ton placard") : it.price + " pièces")); c.append(l);
     const b = el("button", "btn small" + (own && !on ? " ghost" : ""), !own ? "Acheter" : on ? "Retirer" : "Porter"); b.type = "button";
     b.addEventListener("click", () => {
-      if (!own) { if (P.coins < it.price) { toast("Il te manque " + (it.price - P.coins) + " pièces. Parle avec Kiko pour en gagner."); return; } P.coins -= it.price; P.own.push(it.id); P.wear[it.slot] = it.id; SFX.win(); avatar.react("celebrate"); }
+      if (!own) { if (P.coins < it.price) { toast("Il te manque " + (it.price - P.coins) + " pièces. Parle avec ton coach pour en gagner."); return; } P.coins -= it.price; P.own.push(it.id); P.wear[it.slot] = it.id; SFX.win(); avatar.react("celebrate"); }
       else if (on) delete P.wear[it.slot]; else P.wear[it.slot] = it.id;
       save(); openShop();
     });
@@ -918,7 +919,7 @@ function openFamily() {
 }
 function openBadges() { const l = $("#b-list"); l.replaceChildren(); BADGES.forEach(b => { const on = !!(P.badges || {})[b.id], d = el("div", "badge" + (on ? "" : " off")); d.append(el("div", "medal", on ? "★" : "?"), el("b", "", b.name), el("span", "", b.desc)); l.append(d); }); go("s-badges", "form"); }
 function openSettings(back) {
-  $("#st-key").value = DB.settings.key; $("#st-rate").value = DB.settings.rate; $("#st-ratev").textContent = DB.settings.rate; $("#st-hands").checked = DB.settings.hands; $("#st-sound").checked = DB.settings.sound; $("#st-fast").checked = DB.settings.fast !== false; $("#st-live").checked = DB.settings.live !== false; $("#st-coach").value = (P && P.coach) || "kiko";
+  $("#st-key").value = DB.settings.key; $("#st-rate").value = DB.settings.rate; $("#st-ratev").textContent = DB.settings.rate; $("#st-hands").checked = DB.settings.hands; $("#st-sound").checked = DB.settings.sound; $("#st-fast").checked = DB.settings.fast !== false; $("#st-live").checked = DB.settings.live !== false; $("#st-coach").value = (P && P.coach && P.coach !== "kiko") ? P.coach : "emma";
   const sel = $("#st-voice"); sel.replaceChildren(); sel.append(new Option("Automatique", "")); loadVoices(); voices.forEach(v => sel.append(new Option(v.name + " (" + v.lang + ")", v.name))); sel.value = DB.settings.voice;
   $("#st-link").hidden = true; openSettings.back = back || openHome; go("s-settings", "form");
 }
@@ -952,7 +953,7 @@ function initEvents() {
   $("#btn-audio").addEventListener("click", () => startSession(FREE, "", { audio: true }));
   $("#x-audio").addEventListener("click", () => { if (S && S.running) setAudio(!S.audio); });
   $("#st-rate").addEventListener("input", e => { $("#st-ratev").textContent = e.target.value; });
-  $("#st-test").addEventListener("click", () => { unlockAudio(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); speak("Hi! I'm Kiko, your English coach. Let's talk!"); });
+  $("#st-test").addEventListener("click", () => { unlockAudio(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); speak("Hi! I'm ${avatar.info().name}, your English coach. Let's talk!"); });
   $("#st-save").addEventListener("click", () => { DB.settings.key = $("#st-key").value.trim(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); DB.settings.hands = $("#st-hands").checked; DB.settings.sound = $("#st-sound").checked; DB.settings.fast = $("#st-fast").checked; DB.settings.live = $("#st-live").checked; if (P) { P.coach = $("#st-coach").value; avatar.setCoach(P.coach); } if (DB.settings.fast) { sttFail = false; } else sttNative = false; save(); toast("Réglages enregistrés."); openSettings.back(); });
   $("#st-back").addEventListener("click", () => openSettings.back());
   $("#st-test").addEventListener("click", async () => {
@@ -975,7 +976,7 @@ function initEvents() {
     else if (S.state === "waiting") { if (S.wake) S.wake(); }
   });
   $("#x-help").addEventListener("click", () => {
-    if (!S || !S.running) return; if (S.state === "thinking") { toast("Un instant, Kiko réfléchit."); return; }
+    if (!S || !S.running) return; if (S.state === "thinking") { toast("Un instant, ton coach réfléchit."); return; }
     unlockAudio(); S.help = true; S.interrupted = S.state === "listening"; S.discard = S.state === "listening"; stopSpeech(); if (micCtl) micCtl.stop(); if (S.wake) S.wake();
     $("#x-status").textContent = "Dis ta phrase en français.";
   });
@@ -1002,9 +1003,9 @@ function makeAvatar(robot) {
   const cur = () => { const p = port[id]; return id !== "kiko" && p && p.ready ? p : robot; };
   const px = { robot, setCoach(c) {
     if (!c || (c !== "kiko" && !(window.KIKO_COACHES && KIKO_COACHES[c]))) c = "kiko"; id = c;
-    if (c !== "kiko" && !port[c]) port[c] = createPortrait($("#kiko2"), c, ok => { if (id === c) px.show(); if (!ok) toast("Le portrait n'a pas pu se charger. Je garde Kiko le robot."); });
+    if (c !== "kiko" && !port[c]) port[c] = createPortrait($("#kiko2"), c, ok => { if (id === c) px.show(); if (!ok) toast("Le portrait n'a pas pu se charger. Je passe sur le mode de secours."); });
     px.show();
-  }, show() { const p = cur() !== robot; $("#kiko").style.display = p ? "none" : ""; $("#kiko2").style.display = p ? "block" : "none"; cur().resize(); },
+  }, show() { const p = cur() !== robot, wait = id !== "kiko" && port[id] && !port[id].ready && !port[id].failed; $("#kiko").style.display = p || wait ? "none" : ""; $("#kiko2").style.display = p ? "block" : "none"; cur().resize(); },
   get coachId() { return id; }, info() { const c = id !== "kiko" && window.KIKO_COACHES && KIKO_COACHES[id]; return c ? { name: c.name, voice: c.voice, human: true } : { name: "Kiko", voice: "Puck", human: false }; },
   setMode: m => { robot.setMode(m); Object.values(port).forEach(p => p.setMode(m)); }, react: k => { robot.react(k); Object.values(port).forEach(p => p.react(k)); }, pulse: () => cur().pulse(),
   setLevel: v => { const c = cur(); if (c.setLevel) c.setLevel(v); }, setColor: c => robot.setColor(c), setAccessories: l => robot.setAccessories(l), resize: () => cur().resize(),
@@ -1018,7 +1019,7 @@ function init() {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const lk = document.createElement("link"); lk.rel = "manifest"; lk.href = ios ? "manifest-ios.webmanifest" : "manifest.webmanifest"; document.head.append(lk);
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-  avatar = makeAvatar(createKiko($("#kiko"), { color: COLORS[0] }));
+  avatar = makeAvatar(createKiko($("#kiko"), { color: COLORS[0] })); avatar.setCoach("emma");
   initEvents(); setBackdrop("free"); boot();
   window.__kiko = { get S() { return S; }, get P() { return P; }, DB: () => DB, avatar, matchScore, parseCode, parseCodes, importCodes, myCode, norm, outfit, voiceCmd, missedWords, codeObj };
 }

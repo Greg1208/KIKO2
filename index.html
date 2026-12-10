@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Kiko, coach d'anglais</title>
+<title>Coach d'anglais</title>
 <meta name="theme-color" content="#0f1630">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body class="mode-home">
 <div id="backdrop" aria-hidden="true"></div>
 <div id="confetti" aria-hidden="true"></div>
 
 <main id="app">
-  <div id="stage"><canvas id="kiko" aria-label="Kiko, ton coach"></canvas><canvas id="kiko2" aria-label="Ton coach" style="display:none"></canvas></div>
+  <div id="stage"><canvas id="kiko" aria-label="Ton coach"></canvas><canvas id="kiko2" aria-label="Ton coach" style="display:none"></canvas></div>
 
   <!-- Réglage de départ -->
   <section id="s-setup" class="screen" hidden>
-    <h1>Salut, je suis Kiko</h1>
+    <h1>Bienvenue</h1>
     <p class="lead">Je serai ton coach d'anglais. Il me faut juste une clé gratuite (Google Gemini) pour réfléchir et t'écouter.</p>
     <div class="card">
       <ol class="steps">
@@ -56,7 +56,7 @@
       <div class="seg" id="np-goal"><button type="button" data-v="5" aria-pressed="false">5 min</button><button type="button" data-v="10" aria-pressed="true">10 min</button></div>
       <label>Aide en français</label>
       <div class="seg" id="np-fr"><button type="button" data-v="1" aria-pressed="true">Oui</button><button type="button" data-v="0" aria-pressed="false">Non</button></div>
-      <label>Couleur de Kiko</label>
+      <label>Couleur du profil</label>
       <div class="seg colors" id="np-col"></div>
       <label for="np-int">Ce que tu aimes (facultatif)</label><input id="np-int" maxlength="100" placeholder="foot, jeux vidéo, cuisine, voyages…" autocomplete="off">
     </div>
@@ -74,7 +74,7 @@
     <p class="hint" id="h-xptxt"></p>
     <p class="bubble" id="h-greet"></p>
     <button class="btn big" id="btn-live">Conversation fluide (Live)</button>
-    <button class="btn" id="btn-free">Parler avec Kiko (classique)</button>
+    <button class="btn" id="btn-free">Parler avec ton coach (classique)</button>
     <div class="card" id="h-mission"></div>
     <h2>Jeux de rôle</h2>
     <div class="scenes" id="h-scenes"></div>
@@ -144,7 +144,7 @@
   <!-- Vue parent -->
   <section id="s-parent" class="screen" hidden>
     <h1>Vue parent</h1>
-    <p class="lead">Colle ici les messages Kiko reçus dans le groupe famille (tu peux en coller plusieurs d'un coup). Je garde le plus récent de chacun.</p>
+    <p class="lead">Colle ici les messages reçus dans le groupe famille (tu peux en coller plusieurs d'un coup). Je garde le plus récent de chacun.</p>
     <div id="pa-list"></div>
     <div class="card"><label for="pa-in">Messages à ajouter</label><textarea id="pa-in" rows="3" placeholder="Léo sur Kiko : 42 min… KIKO1:…"></textarea><button class="btn" id="pa-add">Ajouter</button></div>
     <button class="btn ghost" id="pa-back">Retour</button>
@@ -152,8 +152,8 @@
 
   <!-- Boutique -->
   <section id="s-shop" class="screen" hidden>
-    <h1>Boutique de Kiko</h1>
-    <p class="lead">Tes pièces : <b id="sh-coins">0</b>. Tu en gagnes en parlant avec Kiko (1 pièce par XP).</p>
+    <h1>Boutique</h1>
+    <p class="lead">Tes pièces : <b id="sh-coins">0</b>. Tu en gagnes en parlant avec ton coach (1 pièce par XP).</p>
     <div id="sh-list" class="shoplist"></div>
     <button class="btn ghost" id="sh-back">Retour</button>
   </section>
@@ -167,10 +167,10 @@
     <h1>Réglages</h1>
     <div class="card form">
       <label for="st-key">Clé IA (Gemini, ou Groq)</label><input id="st-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <label for="st-coach">Coach</label><select id="st-coach"><option value="kiko">Kiko, le robot</option><option value="emma">Emma</option><option value="lucas">Lucas</option></select>
-      <label for="st-voice">Voix de Kiko</label><select id="st-voice"></select>
+      <label for="st-coach">Coach</label><select id="st-coach"><option value="emma">Emily</option><option value="lucas">Jake</option></select>
+      <label for="st-voice">Voix du coach</label><select id="st-voice"></select>
       <label for="st-rate">Vitesse de la voix <b id="st-ratev"></b></label><input id="st-rate" type="range" min="0.7" max="1.2" step="0.05">
-      <label class="check"><input type="checkbox" id="st-hands"> Mains libres (Kiko m'écoute tout seul après chaque phrase)</label>
+      <label class="check"><input type="checkbox" id="st-hands"> Mains libres (ton coach t'écoute tout seul après chaque phrase)</label>
       <label class="check"><input type="checkbox" id="st-sound"> Sons et bruitages</label>
       <label class="check"><input type="checkbox" id="st-live"> Conversation fluide (Live) pour les jeux de rôle et les jeux</label>
       <label class="check"><input type="checkbox" id="st-fast"> Reconnaissance rapide du téléphone (plus réactif, sans score de clarté précis)</label>
@@ -185,8 +185,8 @@
 
 <div class="toast" id="toast" hidden></div>
 <script src="lib/three.min.js"></script>
-<script src="avatar.js?v=13"></script>
-<script src="portrait.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="avatar.js?v=15"></script>
+<script src="portrait.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

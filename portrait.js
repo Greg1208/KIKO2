@@ -3,8 +3,8 @@
   "use strict";
   const T = global.THREE;
   const COACHES = {
-    emma: { name: "Emma", src: "coach-emma.jpg", voice: "Aoede", mouth: { x: 0.497, y: 0.452, w: 0.167 }, eyes: [{ x: 0.40, y: 0.335, w: 0.055, h: 0.022 }, { x: 0.595, y: 0.335, w: 0.055, h: 0.022 }], chin: 0.55, focus: 0.42 },
-    lucas: { name: "Lucas", src: "coach-lucas.jpg", voice: "Charon", mouth: { x: 0.5, y: 0.482, w: 0.2 }, eyes: [{ x: 0.40, y: 0.346, w: 0.05, h: 0.02 }, { x: 0.60, y: 0.346, w: 0.05, h: 0.02 }], chin: 0.6, focus: 0.42 }
+    emma: { name: "Emily", src: "coach-emma.jpg", voice: "Aoede", mouth: { x: 0.497, y: 0.452, w: 0.167 }, eyes: [{ x: 0.40, y: 0.335, w: 0.055, h: 0.022 }, { x: 0.595, y: 0.335, w: 0.055, h: 0.022 }], chin: 0.55, focus: 0.42 },
+    lucas: { name: "Jake", src: "coach-lucas.jpg", voice: "Charon", mouth: { x: 0.5, y: 0.482, w: 0.2 }, eyes: [{ x: 0.40, y: 0.346, w: 0.05, h: 0.02 }, { x: 0.60, y: 0.346, w: 0.05, h: 0.02 }], chin: 0.6, focus: 0.42 }
   };
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
