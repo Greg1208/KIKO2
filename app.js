@@ -998,14 +998,15 @@ function boot() {
   if (a && DB.profiles.length === 1) { P = a; openHome(); } else openProfiles();
 }
 /* ===== coachs : robot Kiko ou portraits animés ===== */
+function cvs(c) { let e = document.getElementById("kc-" + c); if (!e) { e = document.createElement("canvas"); e.id = "kc-" + c; e.className = "coachcv"; e.style.display = "none"; $("#stage").append(e); } return e; }
 function makeAvatar(robot) {
   const port = {}; let id = "kiko";
   const cur = () => { const p = port[id]; return id !== "kiko" && p && p.ready ? p : robot; };
   const px = { robot, setCoach(c) {
     if (!c || (c !== "kiko" && !(window.KIKO_COACHES && KIKO_COACHES[c]))) c = "kiko"; id = c;
-    if (c !== "kiko" && !port[c]) port[c] = createPortrait($("#kiko2"), c, ok => { if (id === c) px.show(); if (!ok) toast("Le portrait n'a pas pu se charger. Je passe sur le mode de secours."); });
+    if (c !== "kiko" && !port[c]) port[c] = createPortrait(cvs(c), c, ok => { if (id === c) px.show(); if (!ok) toast("Le portrait n'a pas pu se charger. Je passe sur le mode de secours."); });
     px.show();
-  }, show() { const p = cur() !== robot, wait = id !== "kiko" && port[id] && !port[id].ready && !port[id].failed; $("#kiko").style.display = p || wait ? "none" : ""; $("#kiko2").style.display = p ? "block" : "none"; cur().resize(); },
+  }, show() { const p = cur() !== robot, wait = id !== "kiko" && port[id] && !port[id].ready && !port[id].failed; $("#kiko").style.display = p || wait ? "none" : ""; document.querySelectorAll(".coachcv").forEach(e => { e.style.display = p && e.id === "kc-" + id ? "block" : "none"; }); cur().resize(); },
   get coachId() { return id; }, info() { const c = id !== "kiko" && window.KIKO_COACHES && KIKO_COACHES[id]; return c ? { name: c.name, voice: c.voice, human: true } : { name: "Kiko", voice: "Puck", human: false }; },
   setMode: m => { robot.setMode(m); Object.values(port).forEach(p => p.setMode(m)); }, react: k => { robot.react(k); Object.values(port).forEach(p => p.react(k)); }, pulse: () => cur().pulse(),
   setLevel: v => { const c = cur(); if (c.setLevel) c.setLevel(v); }, setColor: c => robot.setColor(c), setAccessories: l => robot.setAccessories(l), resize: () => cur().resize(),

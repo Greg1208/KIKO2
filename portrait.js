@@ -26,11 +26,13 @@
     const mat = new T.MeshBasicMaterial({ color: 0xffffff });
     const face = new T.Mesh(geo, mat); grp.add(face);
     /* intérieur de la bouche */
-    const mc = document.createElement("canvas"); mc.width = 128; mc.height = 64; const g = mc.getContext("2d");
-    const rg = g.createRadialGradient(64, 36, 4, 64, 34, 60); rg.addColorStop(0, "#3b0d14"); rg.addColorStop(0.7, "#5a1620"); rg.addColorStop(1, "rgba(150,50,60,0)");
-    g.fillStyle = rg; g.beginPath(); g.ellipse(64, 32, 62, 30, 0, 0, 7); g.fill();
-    g.fillStyle = "#f4efe9"; g.beginPath(); g.ellipse(64, 12, 40, 9, 0, 0, Math.PI); g.fill();
-    g.fillStyle = "#c4505e"; g.beginPath(); g.ellipse(64, 46, 30, 10, 0, 0, Math.PI); g.fill();
+    const mc = document.createElement("canvas"); mc.width = 256; mc.height = 128; const g = mc.getContext("2d");
+    const shape = () => { g.beginPath(); g.moveTo(16, 44); g.quadraticCurveTo(128, 22, 240, 44); g.bezierCurveTo(240, 104, 196, 120, 128, 120); g.bezierCurveTo(60, 120, 16, 104, 16, 44); g.closePath(); };
+    g.save(); g.shadowColor = "rgba(160,60,72,.9)"; g.shadowBlur = 10; shape(); g.fillStyle = "#9c3a47"; g.fill(); g.restore();
+    g.save(); g.translate(128, 76); g.scale(0.9, 0.82); g.translate(-128, -76); shape(); g.clip();
+    const rg = g.createLinearGradient(0, 30, 0, 120); rg.addColorStop(0, "#4a1119"); rg.addColorStop(1, "#2a070c"); g.fillStyle = rg; g.fillRect(0, 0, 256, 128);
+    g.fillStyle = "#f4efe9"; g.beginPath(); g.ellipse(128, 38, 96, 24, 0, 0, Math.PI); g.fill();
+    g.fillStyle = "#c85a68"; g.beginPath(); g.ellipse(128, 124, 62, 30, 0, 0, 7); g.fill(); g.restore();
     const mtex = new T.CanvasTexture(mc);
     const mouthMesh = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: mtex, transparent: true, depthTest: false })); mouthMesh.position.z = 0.1; mouthMesh.visible = false; grp.add(mouthMesh);
     new T.TextureLoader().load(C.src, t => {
@@ -88,10 +90,10 @@
       grp.position.set(A.tx * 0.012 + (A.mode === "thinking" ? 0.012 : 0), Math.sin(t * 1.1) * 0.006 + A.hop + sp, 0);
       grp.scale.setScalar(1.02 + Math.sin(t * 1.1) * 0.003);
       const o = A.mouth;
-      if (o > 0.06) {
+      if (o > 0.14) {
         mouthMesh.visible = true;
-        mouthMesh.position.set((M.x - 0.5) * 2 * IA, (0.5 - (M.y + o * JAW * 0.45)) * 2, 0.1);
-        mouthMesh.scale.set(M.w * 2 * IA * 0.9 * (0.7 + 0.3 * o), Math.max(0.001, o * JAW * 2 * 1.1), 1);
+        mouthMesh.position.set((M.x - 0.5) * 2 * IA, (0.5 - (M.y + o * JAW * 0.5)) * 2, 0.1);
+        mouthMesh.scale.set(M.w * 2 * IA * 1.0 * (0.85 + 0.1 * o), Math.max(0.001, o * JAW * 2 * 1.35), 1);
       } else mouthMesh.visible = false;
     }
     function resize() {
