@@ -10,14 +10,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body class="mode-home">
 <div id="backdrop" aria-hidden="true"></div>
 <div id="confetti" aria-hidden="true"></div>
 
 <main id="app">
-  <div id="stage"><canvas id="kiko" aria-label="Kiko, ton coach"></canvas></div>
+  <div id="stage"><canvas id="kiko" aria-label="Kiko, ton coach"></canvas><canvas id="kiko2" aria-label="Ton coach" style="display:none"></canvas></div>
 
   <!-- Réglage de départ -->
   <section id="s-setup" class="screen" hidden>
@@ -167,6 +167,7 @@
     <h1>Réglages</h1>
     <div class="card form">
       <label for="st-key">Clé IA (Gemini, ou Groq)</label><input id="st-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label for="st-coach">Coach</label><select id="st-coach"><option value="kiko">Kiko, le robot</option><option value="emma">Emma</option><option value="lucas">Lucas</option></select>
       <label for="st-voice">Voix de Kiko</label><select id="st-voice"></select>
       <label for="st-rate">Vitesse de la voix <b id="st-ratev"></b></label><input id="st-rate" type="range" min="0.7" max="1.2" step="0.05">
       <label class="check"><input type="checkbox" id="st-hands"> Mains libres (Kiko m'écoute tout seul après chaque phrase)</label>
@@ -184,7 +185,8 @@
 
 <div class="toast" id="toast" hidden></div>
 <script src="lib/three.min.js"></script>
-<script src="avatar.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="avatar.js?v=13"></script>
+<script src="portrait.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

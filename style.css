@@ -107,3 +107,6 @@ body.no-subs .subs,body.no-subs .fr,body.no-subs .heard{display:none}
 body.live-mode #x-help,body.live-mode #x-type,body.live-mode #x-slow,body.live-mode #x-again,body.live-mode #x-audio,body.live-mode #x-fr-btn,body.live-mode #x-form,body.live-mode .fix{display:none!important}
 .mic.muted{opacity:.45;filter:grayscale(1)}
 body.live-mode .dock{justify-content:center}
+
+#kiko2{width:100%;height:100%;display:block;touch-action:none;border-radius:0 0 26px 26px}
+body.audio-only #kiko2{opacity:.2}

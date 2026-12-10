@@ -111,7 +111,7 @@
 
     /* état d'animation */
     const A = { mode: "idle", t: 0, blink: 0, nextBlink: 2.2, lookX: 0, lookY: 0, tx: 0, ty: 0, happy: 0, brow: 0, wow: 0, hop: 0, spin: 0,
-                mouth: 0, mouthTarget: 0, mouthTimer: 0, tilt: 0, pulse: 0, react: null, reactT: 0 };
+                mouth: 0, mouthTarget: 0, mouthTimer: 0, lvl: 0, lvlT: 0, tilt: 0, pulse: 0, react: null, reactT: 0 };
 
     function setMode(m) { A.mode = m; }
     function react(kind) {
@@ -119,6 +119,7 @@
       if (kind === "celebrate") { A.spin = 1; A.hop = 1; }
       if (kind === "happy") A.hop = 0.6;
     }
+    function setLevel(v) { A.lvl = Math.max(0, Math.min(1, v)); A.lvlT = 0.18; }
     function pulse() { A.pulse = 1; }
     function setColor(hex) { bodyMat.color.set(hex); }
 
@@ -186,7 +187,8 @@
         if (rt > dur) { A.react = null; }
       } else { A.happy *= 0.85; A.brow *= 0.88; A.wow *= 0.85; if (A.happy < 0.05) A.happy = 0; }
       /* bouche */
-      if (A.mode === "speaking") {
+      if (A.mode === "speaking" && A.lvlT > 0) { A.lvlT -= dt; A.mouthTarget = A.lvl; }
+      else if (A.mode === "speaking") {
         A.mouthTimer -= dt;
         if (A.mouthTimer <= 0) { A.mouthTarget = Math.random() < 0.18 ? 0.05 : 0.3 + Math.random() * 0.7; A.mouthTimer = 0.07 + Math.random() * 0.09; }
         if (A.pulse > 0) { A.mouthTarget = Math.max(A.mouthTarget, 0.9); A.pulse = Math.max(0, A.pulse - dt * 6); }
@@ -244,7 +246,7 @@
       A.tx = clamp(((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2, -1, 1);
       A.ty = clamp(((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2, -1, 1);
     }, { passive: true });
-    return { setMode, react, pulse, setColor, setAccessories, resize, _state: A, _update: update, _render: () => renderer.render(scene, camera) };
+    return { setMode, react, pulse, setLevel, setColor, setAccessories, resize, _state: A, _update: update, _render: () => renderer.render(scene, camera) };
   }
   global.createKiko = createKiko;
 })(window);

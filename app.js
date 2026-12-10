@@ -658,7 +658,8 @@ function liveSys() {
   const p = P, n = p.lv, rule = RULES[Math.floor(clamp(n, 1, 6.99)) - 1];
   const weak = Object.entries(p.weak || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join(", ") || "none known yet";
   const mem = (p.mem && p.mem.length ? "What you remember about the learner: " + p.mem.join("; ") + "." : "") + (p.last ? " Last session (" + p.last.d + "): " + p.last.sum : "");
-  return `You are Kiko, a warm, funny, encouraging robot friend who helps a French speaker practise spoken English. This is a LIVE voice conversation, like a phone call with a friend, not a lesson.
+  const ci = avatar.info();
+  return `You are ${ci.name}, a warm, funny, encouraging ${ci.human ? "human-like English coach (never say you are a robot or an AI unless asked)" : "robot friend"} who helps a French speaker practise spoken English. This is a LIVE voice conversation, like a phone call with a friend, not a lesson.
 Learner: ${p.name}, ${p.age} years old. Level ${lvName(n)} (${n.toFixed(1)} on a 1 to 6 scale). Likes: ${p.interests || "unknown"}. Recurring difficulties: ${weak}. ${mem}
 Style: react naturally and briefly ("Oh nice!", "Really?", "Haha, same here"), then say at most two short sentences and usually end with a simple question. Never lecture, never use lists or long explanations. Speak only English, at a pace and with words that fit the level. Level rules for your own speech: ${rule}
 Corrections: never break the flow. When the learner makes a mistake, first answer what they meant, using the correct form naturally in your own sentence. About every third turn, when a mistake really matters, add a very short tip like "Small tip: you can say, ..." and then continue the conversation. Do not correct tiny slips.
@@ -680,10 +681,12 @@ async function liveLoop(me) {
     ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.resume) await ctx.resume();
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   } catch (e) { me.liveStop(); toast(errText({ code: e && e.name === "NotFoundError" ? "nomic" : "mic" })); if (S === me) endSession(true); return; }
+  const an = ctx.createAnalyser(); an.fftSize = 512; an.connect(ctx.destination); const lvBuf = new Uint8Array(an.fftSize);
+  const lvTimer = setInterval(() => { if (closed) { clearInterval(lvTimer); return; } an.getByteTimeDomainData(lvBuf); let sm = 0; for (let i = 0; i < lvBuf.length; i++) { const x = (lvBuf[i] - 128) / 128; sm += x * x; } avatar.setLevel(Math.min(1, Math.sqrt(sm / lvBuf.length) * 5)); }, 50);
   const play = b64 => {
     const bin = atob(b64), n = bin.length >> 1, buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
     for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
-    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(an); 
     const t = Math.max(ctx.currentTime + 0.02, nextT); s.start(t); nextT = t + buf.duration; srcs.push(s);
     s.onended = () => { srcs = srcs.filter(x => x !== s); if (!srcs.length) { setSpeaking(false); if (pendingEnd) setTimeout(() => { if (S === me && me.running) endSession(false); }, 1200); } };
     if (srcs.length === 1) setSpeaking(true);
@@ -720,7 +723,7 @@ async function liveLoop(me) {
     const w = new WebSocket(LIVE_WS + encodeURIComponent(key)); let ok = false;
     const t = setTimeout(() => { try { w.close(); } catch (e) {} rej({ code: "timeout" }); }, 5000);
     w.onopen = () => {
-      const setup = { model: "models/" + m, generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } }, systemInstruction: { parts: [{ text: liveSys() }] }, inputAudioTranscription: {}, outputAudioTranscription: {} };
+      const setup = { model: "models/" + m, generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: avatar.info().voice } } } }, systemInstruction: { parts: [{ text: liveSys() }] }, inputAudioTranscription: {}, outputAudioTranscription: {} };
       if (tools) setup.tools = [{ functionDeclarations: [{ name: "goal_done", description: "Mark a mission goal as achieved by the learner", parameters: { type: "OBJECT", properties: { index: { type: "INTEGER", description: "0-based index of the goal" } }, required: ["index"] } }, { name: "scene_over", description: "End the role-play when all goals are done" }] }];
       if (cfg) setup.realtimeInputConfig = { automaticActivityDetection: { endOfSpeechSensitivity: "END_SENSITIVITY_LOW", silenceDurationMs: 900 } };
       w.send(JSON.stringify({ setup }));
@@ -829,7 +832,7 @@ function setGreet() {
 }
 function openHome() {
   if (!P) { openProfiles(); return; }
-  migrate(P); today(P); save(); avatar.setColor(P.color || COLORS[0]); avatar.setAccessories(outfit([])); setBackdrop("free");
+  migrate(P); today(P); save(); avatar.setColor(P.color || COLORS[0]); avatar.setAccessories(outfit([])); avatar.setCoach(P.coach || "kiko"); setBackdrop("free");
   $("#h-name").textContent = P.name + " · " + lvName(P.lv); $("#h-streak").textContent = streakOf(P); $("#h-rank").textContent = rankOf(P.xp);
   const lv = xpLevel(P.xp), base = 60 * (lv - 1) * (lv - 1), next = 60 * lv * lv;
   $("#h-xpfill").style.width = Math.round((P.xp - base) / (next - base) * 100) + "%"; $("#h-xptxt").textContent = P.xp + " XP · prochain rang à " + next + " XP";
@@ -915,7 +918,7 @@ function openFamily() {
 }
 function openBadges() { const l = $("#b-list"); l.replaceChildren(); BADGES.forEach(b => { const on = !!(P.badges || {})[b.id], d = el("div", "badge" + (on ? "" : " off")); d.append(el("div", "medal", on ? "★" : "?"), el("b", "", b.name), el("span", "", b.desc)); l.append(d); }); go("s-badges", "form"); }
 function openSettings(back) {
-  $("#st-key").value = DB.settings.key; $("#st-rate").value = DB.settings.rate; $("#st-ratev").textContent = DB.settings.rate; $("#st-hands").checked = DB.settings.hands; $("#st-sound").checked = DB.settings.sound; $("#st-fast").checked = DB.settings.fast !== false; $("#st-live").checked = DB.settings.live !== false;
+  $("#st-key").value = DB.settings.key; $("#st-rate").value = DB.settings.rate; $("#st-ratev").textContent = DB.settings.rate; $("#st-hands").checked = DB.settings.hands; $("#st-sound").checked = DB.settings.sound; $("#st-fast").checked = DB.settings.fast !== false; $("#st-live").checked = DB.settings.live !== false; $("#st-coach").value = (P && P.coach) || "kiko";
   const sel = $("#st-voice"); sel.replaceChildren(); sel.append(new Option("Automatique", "")); loadVoices(); voices.forEach(v => sel.append(new Option(v.name + " (" + v.lang + ")", v.name))); sel.value = DB.settings.voice;
   $("#st-link").hidden = true; openSettings.back = back || openHome; go("s-settings", "form");
 }
@@ -950,7 +953,7 @@ function initEvents() {
   $("#x-audio").addEventListener("click", () => { if (S && S.running) setAudio(!S.audio); });
   $("#st-rate").addEventListener("input", e => { $("#st-ratev").textContent = e.target.value; });
   $("#st-test").addEventListener("click", () => { unlockAudio(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); speak("Hi! I'm Kiko, your English coach. Let's talk!"); });
-  $("#st-save").addEventListener("click", () => { DB.settings.key = $("#st-key").value.trim(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); DB.settings.hands = $("#st-hands").checked; DB.settings.sound = $("#st-sound").checked; DB.settings.fast = $("#st-fast").checked; DB.settings.live = $("#st-live").checked; if (DB.settings.fast) { sttFail = false; } else sttNative = false; save(); toast("Réglages enregistrés."); openSettings.back(); });
+  $("#st-save").addEventListener("click", () => { DB.settings.key = $("#st-key").value.trim(); DB.settings.voice = $("#st-voice").value; DB.settings.rate = parseFloat($("#st-rate").value); DB.settings.hands = $("#st-hands").checked; DB.settings.sound = $("#st-sound").checked; DB.settings.fast = $("#st-fast").checked; DB.settings.live = $("#st-live").checked; if (P) { P.coach = $("#st-coach").value; avatar.setCoach(P.coach); } if (DB.settings.fast) { sttFail = false; } else sttNative = false; save(); toast("Réglages enregistrés."); openSettings.back(); });
   $("#st-back").addEventListener("click", () => openSettings.back());
   $("#st-test").addEventListener("click", async () => {
     const k = $("#st-key").value.trim(); if (k) { DB.settings.key = k; save(); }
@@ -993,6 +996,21 @@ function boot() {
   const a = DB.profiles.find(p => p.id === DB.active);
   if (a && DB.profiles.length === 1) { P = a; openHome(); } else openProfiles();
 }
+/* ===== coachs : robot Kiko ou portraits animés ===== */
+function makeAvatar(robot) {
+  const port = {}; let id = "kiko";
+  const cur = () => { const p = port[id]; return id !== "kiko" && p && p.ready ? p : robot; };
+  const px = { robot, setCoach(c) {
+    if (!c || (c !== "kiko" && !(window.KIKO_COACHES && KIKO_COACHES[c]))) c = "kiko"; id = c;
+    if (c !== "kiko" && !port[c]) port[c] = createPortrait($("#kiko2"), c, ok => { if (id === c) px.show(); if (!ok) toast("Le portrait n'a pas pu se charger. Je garde Kiko le robot."); });
+    px.show();
+  }, show() { const p = cur() !== robot; $("#kiko").style.display = p ? "none" : ""; $("#kiko2").style.display = p ? "block" : "none"; cur().resize(); },
+  get coachId() { return id; }, info() { const c = id !== "kiko" && window.KIKO_COACHES && KIKO_COACHES[id]; return c ? { name: c.name, voice: c.voice, human: true } : { name: "Kiko", voice: "Puck", human: false }; },
+  setMode: m => { robot.setMode(m); Object.values(port).forEach(p => p.setMode(m)); }, react: k => { robot.react(k); Object.values(port).forEach(p => p.react(k)); }, pulse: () => cur().pulse(),
+  setLevel: v => { const c = cur(); if (c.setLevel) c.setLevel(v); }, setColor: c => robot.setColor(c), setAccessories: l => robot.setAccessories(l), resize: () => cur().resize(),
+  get _state() { return cur()._state; }, _update: d => cur()._update(d), _render: () => cur()._render() };
+  return px;
+}
 function init() {
   load(); DB.profiles.forEach(migrate);
   const m = location.hash.match(/#k=([A-Za-z0-9+/=_-]+)/);
@@ -1000,7 +1018,7 @@ function init() {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const lk = document.createElement("link"); lk.rel = "manifest"; lk.href = ios ? "manifest-ios.webmanifest" : "manifest.webmanifest"; document.head.append(lk);
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-  avatar = createKiko($("#kiko"), { color: COLORS[0] });
+  avatar = makeAvatar(createKiko($("#kiko"), { color: COLORS[0] }));
   initEvents(); setBackdrop("free"); boot();
   window.__kiko = { get S() { return S; }, get P() { return P; }, DB: () => DB, avatar, matchScore, parseCode, parseCodes, importCodes, myCode, norm, outfit, voiceCmd, missedWords, codeObj };
 }
